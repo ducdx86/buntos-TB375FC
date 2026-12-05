@@ -29,6 +29,8 @@ cpp -nostdinc -I "$private" -I "$T/arch/arm64/boot/dts/mediatek" -I "$T/arch/arm
 	-undef -D__DTS__ -x assembler-with-cpp "$here/mt6897-lenovo-tb375fc-test.dts" 2>/dev/null >"$W/test.pre.dts"
 # TEST_ROOTFLAGS를 주면 명령줄에 rootflags=로 넣는다. 같은 파티션의 다른 서브볼륨으로 켤 때 쓴다
 [ -z "${TEST_ROOTFLAGS:-}" ] || sed -i "s/root=PARTLABEL=buntos /root=PARTLABEL=buntos rootflags=$TEST_ROOTFLAGS /" "$W/test.pre.dts"
+# TEST_NO_AUTOREBOOT=1 drops buntos.autoreboot (a first boot with no root partition stays in the shell)
+[ -z "${TEST_NO_AUTOREBOOT:-}" ] || sed -i 's/ buntos.autoreboot=[0-9]*//' "$W/test.pre.dts"
 dtc -q -I dts -O dtb -i "$T/arch/arm64/boot/dts/mediatek" -o "$W/test.dtb" "$W/test.pre.dts"
 fdtget -t s "$W/test.dtb" /chosen bootargs
 if ! fdtget -p "$W/test.dtb" /chosen | grep -qx 'atag,devinfo'; then
