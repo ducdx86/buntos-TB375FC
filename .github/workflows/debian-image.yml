@@ -33,7 +33,7 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q flex bison bc libssl-dev libelf-dev dwarves cpio kmod lz4 device-tree-compiler zstd \
-            debhelper dpkg-dev fakeroot rsync
+            build-essential libdw-dev debhelper dpkg-dev fakeroot rsync
       - name: Build and package the kernel
         run: |
           set -o pipefail
