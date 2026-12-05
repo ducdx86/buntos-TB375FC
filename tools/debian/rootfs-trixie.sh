@@ -49,8 +49,8 @@ pkgs=(
   alsa-utils alsa-ucm-conf
   # board scripts and the test path (USB serial shell, ssh over USB, hardware probes)
   python3 i2c-tools gpiod evtest busybox-static openssh-server usbutils pciutils
-  # apps
-  firefox-esr
+  # apps (eog: Loupe's sandboxed loaders fail here; gnome-user-share: receive files over Bluetooth)
+  firefox-esr eog gnome-user-share
 )
 inc=$(IFS=,; echo "${pkgs[*]}")
 

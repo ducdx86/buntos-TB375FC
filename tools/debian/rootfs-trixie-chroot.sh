@@ -75,6 +75,17 @@ EOF
 cp /etc/dconf/db/local.d/10-tb375fc /etc/dconf/db/gdm.d/10-tb375fc
 dconf update
 
+# Bluetooth: a tablet, which plays to headphones and speakers but is not itself a Bluetooth speaker
+# (phones took it for headphones and would not send it files).
+sed -i -E 's/^#? *Class *=.*/Class = 0x00011C/' /etc/bluetooth/main.conf
+grep -q '^Class = 0x00011C' /etc/bluetooth/main.conf || sed -i '0,/^\[General\]/s//[General]\nClass = 0x00011C/' /etc/bluetooth/main.conf
+mkdir -p /etc/wireplumber/wireplumber.conf.d
+cat > /etc/wireplumber/wireplumber.conf.d/60-tb375fc-bluetooth.conf <<'EOF2'
+monitor.bluez.properties = {
+  bluez5.roles = [ a2dp_source hfp_ag hsp_ag bap_source ]
+}
+EOF2
+
 # Mesa from /opt/mesa-tb375fc wins over Debian's (ld.so.conf.d/00-mesa-tb375fc.conf).
 ldconfig
 ldconfig -p | grep '/opt/mesa-tb375fc/lib/libgbm.so.1' >/dev/null || { echo "stop: libgbm does not come from /opt/mesa-tb375fc" >&2; exit 1; }
