@@ -4,9 +4,9 @@ Subject: [PATCH] tb375fc: filter the noisy pen pressure of the NT36532
 The controller refreshes the pen pressure every second report only, and
 about one value in three comes out halved, doubled or close to zero.
 Strokes came out of uneven width and broke up. Take each value once and
-report the median of the last 7 distinct values (pressure_filter=1 turns
+report the median of the last 9 distinct values (pressure_filter=1 turns
 it off). Measured on the tablet: pressure jumps of more than 30% between
-values went from 64% to 8%.
+values went from 64% to about 5%; the user preferred 9 over 7.
 ---
 diff --git a/drivers/input/touchscreen/novatek-nvt-spi.c b/drivers/input/touchscreen/novatek-nvt-spi.c
 --- a/drivers/input/touchscreen/novatek-nvt-spi.c
@@ -23,7 +23,7 @@ diff --git a/drivers/input/touchscreen/novatek-nvt-spi.c b/drivers/input/touchsc
 + * draws strokes of uneven width that break up. The median of the last few
 + * distinct values hides those readings.
 + */
-+static unsigned int pressure_filter = 7;
++static unsigned int pressure_filter = 9;
 +module_param(pressure_filter, uint, 0644);
 +MODULE_PARM_DESC(pressure_filter,
 +		 "Median of the last N distinct pen pressure values (1 = off, up to 9)");
