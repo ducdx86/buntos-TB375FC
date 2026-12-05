@@ -1,0 +1,48 @@
+From: buntOS contributors
+Subject: [PATCH] tb375fc: put the SoC Wi-Fi DMA hook and RX interrupts back on Linux 7.3
+
+On Linux 7.3 the hunk of 0059 that calls the variant's dma_prefetch landed
+in mt792x_dma_disable() instead of mt792x_dma_prefetch(), so the SoC rings
+never got their prefetch layout. Linux 7.3 also takes the RX interrupts
+from rx.all_complete_mask, which the SoC irq map did not set, so no event
+from the firmware was ever handled ("Message 00000009 timeout", "PHY action
+failed: -110", "hardware init failed").
+---
+diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc.c b/drivers/net/wireless/mediatek/mt76/mt7921/soc.c
+--- a/drivers/net/wireless/mediatek/mt76/mt7921/soc.c
++++ b/drivers/net/wireless/mediatek/mt76/mt7921/soc.c
+@@ -1478,6 +1478,9 @@
+ 				     HOST_TX_DONE_INT_ENA17,
+ 	},
+ 	.rx = {
++		.all_complete_mask = HOST_RX_DONE_INT_ENA0 |
++				     HOST_RX_DONE_INT_ENA2 |
++				     HOST_RX_DONE_INT_ENA3,
+ 		.data_complete_mask = HOST_RX_DONE_INT_ENA0,
+ 		.wm_complete_mask = HOST_RX_DONE_INT_ENA2,
+ 		.wm2_complete_mask = HOST_RX_DONE_INT_ENA3,
+diff --git a/drivers/net/wireless/mediatek/mt76/mt792x_dma.c b/drivers/net/wireless/mediatek/mt76/mt792x_dma.c
+--- a/drivers/net/wireless/mediatek/mt76/mt792x_dma.c
++++ b/drivers/net/wireless/mediatek/mt76/mt792x_dma.c
+@@ -235,7 +235,9 @@
+ 
+ static void mt792x_dma_prefetch(struct mt792x_dev *dev)
+ {
+-	if (is_mt7928(&dev->mt76)) {
++	if (dev->hif_ops->dma_prefetch) {
++		dev->hif_ops->dma_prefetch(dev);
++	} else if (is_mt7928(&dev->mt76)) {
+ 		mt7928_dma_prefetch_setup(dev);
+ 	} else if (is_mt7927(&dev->mt76)) {
+ 		mt7927_dma_prefetch_setup(dev);
+@@ -459,9 +461,7 @@
+ 				 MT_WFDMA0_GLO_CFG_RX_DMA_BUSY, 0, 100, 1))
+ 		return -ETIMEDOUT;
+ 
+-	if (dev->hif_ops->dma_prefetch) {
+-		dev->hif_ops->dma_prefetch(dev);
+-	} else if (is_mt7927(&dev->mt76)) {
++	if (is_mt7927(&dev->mt76)) {
+ 		mt76_wr(dev, MT_WFDMA0_RST_DTX_PTR, ~0);
+ 		mt76_wr(dev, MT_WFDMA0_RST_DRX_PTR, ~0);
+ 	}
