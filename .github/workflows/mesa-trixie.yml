@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Backport Debian's Mesa 26.3 (experimental) to Debian 13 "trixie" for arm64,
+# so the Mali-G615 (panthor/panfrost) GPU is accelerated on a stable base.
+# Output: .deb files as a workflow artifact (no binaries are committed).
+name: Mesa backport for trixie (arm64)
+
+on:
+  push:
+    branches: [debian]
+    paths: ['.github/workflows/mesa-trixie.yml', 'tools/debian/mesa-backport.sh']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mesa-trixie-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 300
+    container: debian:trixie
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build Mesa backport
+        run: tools/debian/mesa-backport.sh out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mesa-trixie-arm64
+          path: out/
+      - name: Build log on failure
+        if: failure()
+        run: tail -n 200 out/build.log || true
