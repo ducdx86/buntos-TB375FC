@@ -50,7 +50,9 @@ pkgs=(
   # board scripts and the test path (USB serial shell, ssh over USB, hardware probes)
   python3 i2c-tools gpiod evtest busybox-static openssh-server usbutils pciutils
   # apps (eog: the sandboxed loaders of Loupe fail here)
-  firefox-esr eog
+  firefox-esr eog xournalpp
+  # power: balanced / power-saver in the GNOME menu
+  power-profiles-daemon
 )
 inc=$(IFS=,; echo "${pkgs[*]}")
 
