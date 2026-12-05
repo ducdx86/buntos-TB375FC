@@ -27,7 +27,13 @@ Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
 SRC
 apt-get update -q
 # Mesa 26.3 bundles wayland-protocols 1.49, whose XML needs a newer wayland-scanner than trixie's 1.23.
-apt-get install -y -q --no-install-recommends -t trixie-backports libwayland-dev libwayland-bin wayland-protocols
+# Use only the scanner from trixie-backports (a build tool), so the libraries still link against trixie's
+# libwayland and the package installs on plain Debian 13.
+apt-get install -y -q --no-install-recommends libwayland-bin libexpat1 libxml2 libffi8
+( cd "$(mktemp -d)" && apt-get download -q -t trixie-backports libwayland-bin && dpkg-deb -x libwayland-bin_*.deb x \
+  && install -m755 x/usr/bin/wayland-scanner /usr/local/bin/wayland-scanner \
+  && dpkg-divert --local --rename --add /usr/bin/wayland-scanner >/dev/null \
+  && ln -sf /usr/local/bin/wayland-scanner /usr/bin/wayland-scanner && wayland-scanner --version )
 apt-get install -y -q --no-install-recommends build-essential dpkg-dev ca-certificates pkgconf \
   meson ninja-build bison flex python3-mako python3-yaml python3-pycparser python3-packaging \
   libdrm-dev libexpat1-dev zlib1g-dev libzstd-dev libglvnd-dev libglvnd-core-dev \
@@ -88,6 +94,7 @@ printf '#!/bin/sh\nset -e\nldconfig\n' > "$pkg/DEBIAN/postinst"
 printf '#!/bin/sh\nset -e\nldconfig\n' > "$pkg/DEBIAN/postrm"
 chmod 755 "$pkg/DEBIAN/postinst" "$pkg/DEBIAN/postrm"
 deb="$out/mesa-tb375fc_${upver}~tb375fc1_arm64.deb"
+! grep -q "libwayland-client0 (>= 1.2[4-9]" "$pkg/DEBIAN/control" || { echo "stop: links against a libwayland newer than trixie" >&2; exit 1; }
 dpkg-deb --root-owner-group -Zxz -b "$pkg" "$deb"
 dpkg-deb -I "$deb" | tee -a "$out/build.log"
 dpkg-deb -c "$deb" | awk '{print $6}' | grep -E '\.so|\.json|\.conf' | tee -a "$out/build.log"
