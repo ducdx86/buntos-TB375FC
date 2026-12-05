@@ -9,6 +9,8 @@
 [Unit]
 Description=USB gadget for development (ACM + NCM)
 ConditionKernelCommandLine=buntos.usbdebug=1
+# touch /etc/buntos/no-usbdebug turns it off for good, with no new boot image
+ConditionPathExists=!/etc/buntos/no-usbdebug
 DefaultDependencies=no
 IgnoreOnIsolate=yes
 Wants=sys-kernel-config.mount

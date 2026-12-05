@@ -34,6 +34,10 @@ cpp -nostdinc -I "$private" -I "$T/arch/arm64/boot/dts/mediatek" -I "$T/arch/arm
 # TEST_ROOT_ARGS replaces the root arguments (root=, rootflags=, rootfstype=), e.g.
 # "root=PARTLABEL=linux rootfstype=ext4" for the Debian 13 root partition
 [ -z "${TEST_ROOT_ARGS:-}" ] || sed -i -E "s#root=PARTLABEL=[^ ]+( rootflags=[^ ]+)?( rootfstype=[^ ]+)?#$TEST_ROOT_ARGS#" "$W/test.pre.dts"
+# TEST_DAILY=1 is for the image used every day: no passwordless telnet from the initramfs (it outlives
+# switch_root and reaches the real root), no ignore_loglevel and no state dump. buntos.usbdebug stays: the
+# USB serial shell on the real root is a systemd service, which /etc/buntos/no-usbdebug turns off
+[ -z "${TEST_DAILY:-}" ] || sed -i -E 's/ (ignore_loglevel|buntos\.telnet=1|buntos\.dump=1)//g' "$W/test.pre.dts"
 dtc -q -I dts -O dtb -i "$T/arch/arm64/boot/dts/mediatek" -o "$W/test.dtb" "$W/test.pre.dts"
 fdtget -t s "$W/test.dtb" /chosen bootargs
 if ! fdtget -p "$W/test.dtb" /chosen | grep -qx 'atag,devinfo'; then

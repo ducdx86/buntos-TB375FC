@@ -9,6 +9,8 @@
 [Unit]
 Description=Root shell on the USB gadget serial port (development)
 ConditionKernelCommandLine=buntos.usbdebug=1
+# touch /etc/buntos/no-usbdebug turns it off for good, with no new boot image
+ConditionPathExists=!/etc/buntos/no-usbdebug
 DefaultDependencies=no
 IgnoreOnIsolate=yes
 Requires=buntos-usb-gadget.service
