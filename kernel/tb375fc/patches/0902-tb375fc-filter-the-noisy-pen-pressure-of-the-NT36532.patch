@@ -1,0 +1,106 @@
+From: buntOS contributors
+Subject: [PATCH] tb375fc: filter the noisy pen pressure of the NT36532
+
+The controller refreshes the pen pressure every second report only, and
+about one value in three comes out halved, doubled or close to zero.
+Strokes came out of uneven width and broke up. Take each value once and
+report the median of the last 7 distinct values (pressure_filter=1 turns
+it off). Measured on the tablet: pressure jumps of more than 30% between
+values went from 64% to 8%.
+---
+diff --git a/drivers/input/touchscreen/novatek-nvt-spi.c b/drivers/input/touchscreen/novatek-nvt-spi.c
+--- a/drivers/input/touchscreen/novatek-nvt-spi.c
++++ b/drivers/input/touchscreen/novatek-nvt-spi.c
+@@ -89,6 +89,18 @@
+ #define NVT_PEN_DISTANCE_MAX	1
+ #define NVT_PEN_TILT_MAX	60	/* degrees */
+ #define NVT_PEN_TILT_RES	57	/* units per radian */
++#define NVT_PEN_FILTER_MAX	9
++
++/*
++ * The controller refreshes the pen pressure only every second report, and
++ * one value in three or so comes out halved, doubled or close to zero. That
++ * draws strokes of uneven width that break up. The median of the last few
++ * distinct values hides those readings.
++ */
++static unsigned int pressure_filter = 7;
++module_param(pressure_filter, uint, 0644);
++MODULE_PARM_DESC(pressure_filter,
++		 "Median of the last N distinct pen pressure values (1 = off, up to 9)");
+ 
+ /* A firmware that the controller's watchdog has reset reports 0xfd or 0xfe */
+ #define NVT_WDT_REPORTS		10
+@@ -142,6 +154,10 @@
+ 	bool running;
+ 	bool panel_off;
+ 	unsigned int wdt_reports;
++	u16 pressure_hist[NVT_PEN_FILTER_MAX];
++	unsigned int pressure_count;
++	unsigned int pressure_raw;
++	unsigned int pressure_out;
+ 	u8 report[NVT_REPORT_LEN];
+ 	u8 *tx;
+ 	u8 *rx;
+@@ -687,6 +703,45 @@
+ 	input_sync(ts->input);
+ }
+ 
++static unsigned int nvt_spi_filter_pressure(struct nvt_spi_ts *ts,
++					    unsigned int pressure)
++{
++	unsigned int n = clamp(pressure_filter, 1U, NVT_PEN_FILTER_MAX);
++	u16 sorted[NVT_PEN_FILTER_MAX];
++	unsigned int i, j;
++
++	if (!pressure) {
++		ts->pressure_count = 0;
++		ts->pressure_raw = 0;
++		return 0;
++	}
++
++	if (n == 1)
++		return pressure;
++
++	/* A repeated value is the same reading, take it once */
++	if (pressure == ts->pressure_raw)
++		return ts->pressure_out;
++	ts->pressure_raw = pressure;
++
++	memmove(&ts->pressure_hist[1], &ts->pressure_hist[0],
++		(NVT_PEN_FILTER_MAX - 1) * sizeof(u16));
++	ts->pressure_hist[0] = pressure;
++	if (ts->pressure_count < NVT_PEN_FILTER_MAX)
++		ts->pressure_count++;
++
++	n = min(n, ts->pressure_count);
++	memcpy(sorted, ts->pressure_hist, n * sizeof(u16));
++	for (i = 1; i < n; i++)
++		for (j = i; j && sorted[j - 1] > sorted[j]; j--)
++			swap(sorted[j - 1], sorted[j]);
++
++	/* Stay above zero while the pen touches */
++	ts->pressure_out = max_t(unsigned int, sorted[n / 2], 1);
++
++	return ts->pressure_out;
++}
++
+ static void nvt_spi_report_pen(struct nvt_spi_ts *ts, const u8 *pen)
+ {
+ 	struct input_dev *input = ts->pen;
+@@ -700,7 +755,7 @@
+ 		if (x > ts->prop.max_x || y > ts->prop.max_y)
+ 			return;
+ 
+-		pressure = get_unaligned_be16(&pen[5]);
++		pressure = nvt_spi_filter_pressure(ts, get_unaligned_be16(&pen[5]));
+ 		tilt_x = (s8)pen[7];
+ 		tilt_y = (s8)pen[8];
+ 		distance = get_unaligned_be16(&pen[9]);
+@@ -725,6 +780,7 @@
+ 		break;
+ 
+ 	case NVT_PEN_NONE:
++		nvt_spi_filter_pressure(ts, 0);
+ 		input_report_abs(input, ABS_PRESSURE, 0);
+ 		input_report_abs(input, ABS_DISTANCE, 0);
+ 		input_report_key(input, BTN_TOUCH, 0);
