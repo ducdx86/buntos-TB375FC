@@ -1,0 +1,7 @@
+# The Novatek NT36532 reports noisy pressure mid-contact, with dips close to
+# zero. libinput decides tip up/down from pressure on tablets, so such dips
+# read as lifts: one tap typed two or three keys on the on-screen keyboard.
+# Only call it a lift when the pressure really reaches zero.
+[TB375FC Novatek NT36532 Stylus]
+MatchName=Novatek NT36532 Stylus
+AttrPressureRange=2:1
