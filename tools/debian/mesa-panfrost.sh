@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Build a Mali-G615 capable Mesa (panfrost only, no LLVM) for Debian 13 "trixie"
+# Build a Mali-G615 capable Mesa (panfrost only; trixie's LLVM 19 for the CLC shaders) for Debian 13 "trixie"
 # arm64 and package it as mesa-tb375fc_<ver>_arm64.deb.
 # Source: Debian's own Mesa source package from experimental (checked by apt).
 # The package installs to /opt/mesa-tb375fc and puts that first in the linker
@@ -26,7 +26,9 @@ apt-get install -y -q --no-install-recommends build-essential dpkg-dev ca-certif
   libwayland-dev libwayland-egl-backend-dev wayland-protocols libx11-dev libx11-xcb-dev libxext-dev \
   libxfixes-dev libxcb-glx0-dev libxcb-dri2-0-dev libxcb-dri3-dev libxcb-present-dev libxcb-randr0-dev \
   libxcb-shm0-dev libxcb-sync-dev libxcb-xfixes0-dev libxshmfence-dev libxxf86vm-dev libxrandr-dev \
-  libsensors-dev libelf-dev libdisplay-info-dev
+  libsensors-dev libelf-dev libdisplay-info-dev \
+  llvm-19-dev libclang-19-dev libclang-cpp19-dev libclc-19-dev libclc-19 libllvmspirvlib-19-dev llvm-spirv-19 \
+  spirv-tools libpolly-19-dev glslang-tools
 work=$(mktemp -d)
 cd "$work"
 apt-get source -q --download-only mesa/experimental
@@ -36,7 +38,7 @@ upver=${ver%-*}
 echo "Mesa $ver (upstream $upver)" | tee "$out/build.log"
 cd src
 meson setup build --prefix="$prefix" --libdir=lib --buildtype=release -Db_ndebug=true \
-  -Dgallium-drivers=panfrost,softpipe -Dvulkan-drivers= -Dllvm=disabled \
+  -Dgallium-drivers=panfrost,softpipe -Dvulkan-drivers= -Dllvm=enabled -Dshared-llvm=enabled \
   -Dplatforms=x11,wayland -Degl=enabled -Dgbm=enabled -Dglx=dri -Dglvnd=enabled \
   -Dgles1=disabled -Dgles2=enabled -Dlmsensors=enabled \
   -Dgallium-va=disabled -Dgallium-rusticl=false -Dvalgrind=disabled -Dlibunwind=disabled \
@@ -71,7 +73,7 @@ Section: libs
 Priority: optional
 Description: Mesa $upver panfrost (Mali-G615) for Debian 13 on the Lenovo TB375FC
  Built from Debian's mesa $ver source with only the panfrost and softpipe
- Gallium drivers (no LLVM). Installed in $prefix and placed first in the
+ Gallium drivers, using trixie's LLVM 19. Installed in $prefix and placed first in the
  dynamic linker path; remove the package to return to Debian's Mesa.
 CTL
 printf '#!/bin/sh\nset -e\nldconfig\n' > "$pkg/DEBIAN/postinst"
