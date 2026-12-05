@@ -5,11 +5,10 @@
 name: Debian 13 release
 
 on:
-  workflow_dispatch:
-    inputs:
-      run_id:
-        description: run id of a successful "Debian 13 image (arm64)" run
-        required: true
+  # Push a run id into tools/debian/release-run.txt (workflow_dispatch needs the file on the default branch).
+  push:
+    branches: [debian]
+    paths: ['tools/debian/release-run.txt']
 
 permissions:
   contents: write
@@ -21,8 +20,12 @@ jobs:
     timeout-minutes: 60
     env:
       GH_TOKEN: ${{ github.token }}
-      RUN: ${{ inputs.run_id }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run id
+        run: echo "RUN=$(tr -dc 0-9 < tools/debian/release-run.txt)" >> "$GITHUB_ENV"
       - name: Download the run's artifacts
         run: |
           mkdir -p dl out
