@@ -19,7 +19,8 @@ if [[ ! -f "$private/lk-private.dtsi" ]]; then
 	exit 1
 fi
 dest=${1:-$common/.handoff/tb375fc-test-kernel/images}
-B=${BUNTOS_BUILD_DIR:-$HOME/buntos-build}/tb375fc; T=$B/linux-7.2.12-tb375fc; O=$B/out; K=$O/arch/arm64/boot; W=$B/test-kernel
+version=$(sed -n "s/^version=//p" "$repo/kernel/tb375fc/build.sh")
+B=${BUNTOS_BUILD_DIR:-$HOME/buntos-build}/tb375fc; T=$B/linux-$version-tb375fc; O=$B/out; K=$O/arch/arm64/boot; W=$B/test-kernel
 mkdir -p "$W" "$dest"
 restore() { kernel/tb375fc/build.sh prepare >/dev/null 2>&1 || true; }
 trap restore EXIT
