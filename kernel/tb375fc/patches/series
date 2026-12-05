@@ -352,3 +352,4 @@
 0900-tb375fc-adapt-the-queue-to-Linux-7.3.patch
 0901-tb375fc-put-the-SoC-Wi-Fi-DMA-hook-and-RX-interrupts-back-on-Linux-7.3.patch
 0902-tb375fc-filter-the-noisy-pen-pressure-of-the-NT36532.patch
+0903-tb375fc-power-connsys-off-at-shutdown-so-a-restart-keeps-Wi-Fi-and-Bluetooth.patch
