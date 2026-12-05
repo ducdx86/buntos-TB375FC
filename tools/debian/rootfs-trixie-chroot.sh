@@ -1,0 +1,83 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Runs inside the new trixie root (tools/debian/rootfs-trixie.sh). Configures it for the TB375FC.
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
+
+echo tb375fc > /etc/hostname
+printf '127.0.0.1\tlocalhost\n127.0.1.1\ttb375fc\n::1\tlocalhost ip6-localhost ip6-loopback\n' > /etc/hosts
+
+# English by default, Vietnamese available (chosen in the first-run setup or in Settings).
+sed -i -E 's/^# *(en_US\.UTF-8|vi_VN) /\1 /' /etc/locale.gen
+locale-gen
+echo 'LANG=en_US.UTF-8' > /etc/default/locale
+ln -sf /usr/share/zoneinfo/Asia/Ho_Chi_Minh /etc/localtime
+echo Asia/Ho_Chi_Minh > /etc/timezone
+
+# The root partition. The kernel command line names it too (root=PARTLABEL=linux). x-systemd.growfs
+# grows the file system to the end of its partition on first boot; the partition table is never touched.
+cat > /etc/fstab <<'EOF'
+# <file system>    <mount point> <type> <options>                          <dump> <pass>
+PARTLABEL=linux    /             ext4   defaults,noatime,x-systemd.growfs  0      1
+EOF
+
+# The UFS also holds Android's partitions. Never let systemd edit the GPT or auto-mount partitions
+# by type GUID (same guard as buntOS, bsp/lenovo-tb375fc/mkosi.postinst.chroot).
+systemctl mask systemd-repart.service systemd-repart.socket systemd-repart@.service 2>/dev/null || true
+mkdir -p /etc/repart.d /etc/systemd/system-generators
+ln -sf /dev/null /etc/systemd/system-generators/systemd-gpt-auto-generator
+
+# Host keys are made on the tablet, not shared by every copy of the image.
+rm -f /etc/ssh/ssh_host_*
+systemctl disable ssh.service ssh.socket 2>/dev/null || true
+
+# Board services (from buntOS): drivers load in order through these, not by udev.
+for u in buntos-usb-gadget buntos-usb-shell buntos-usb-sshd buntos-slot-keep buntos-kedump-clear \
+  buntos-display buntos-gpu buntos-wifi buntos-bluetooth buntos-sound buntos-video buntos-charge \
+  buntos-sleep-keys; do
+  systemctl enable "$u.service"
+done
+
+# GDM on Wayland; the first boot with no account opens GNOME's first-run setup.
+mkdir -p /etc/gdm3
+cat > /etc/gdm3/daemon.conf <<'EOF'
+[daemon]
+WaylandEnable=true
+[security]
+[xdmcp]
+[chooser]
+[debug]
+EOF
+systemctl set-default graphical.target
+
+# The on-screen keyboard and touch-friendly defaults for every account (and the login screen).
+mkdir -p /etc/dconf/profile /etc/dconf/db/local.d /etc/dconf/db/gdm.d
+printf 'user-db:user\nsystem-db:local\n' > /etc/dconf/profile/user
+printf 'user-db:user\nsystem-db:gdm\nfile-db:/usr/share/gdm/greeter-dconf-defaults\n' > /etc/dconf/profile/gdm
+cat > /etc/dconf/db/local.d/10-tb375fc <<'EOF'
+[org/gnome/desktop/a11y/applications]
+screen-keyboard-enabled=true
+
+[org/gnome/desktop/interface]
+text-scaling-factor=1.0
+show-battery-percentage=true
+
+[org/gnome/mutter]
+experimental-features=['scale-monitor-framebuffer']
+
+[org/gnome/desktop/input-sources]
+sources=[('xkb', 'us')]
+EOF
+cp /etc/dconf/db/local.d/10-tb375fc /etc/dconf/db/gdm.d/10-tb375fc
+dconf update
+
+# Mesa from /opt/mesa-tb375fc wins over Debian's (ld.so.conf.d/00-mesa-tb375fc.conf).
+ldconfig
+ldconfig -p | grep '/opt/mesa-tb375fc/lib/libgbm.so.1' >/dev/null || { echo "stop: libgbm does not come from /opt/mesa-tb375fc" >&2; exit 1; }
+
+# Keep apt from replacing the tablet's kernel or Mesa with Debian's (the kernel lives in boot_b).
+apt-mark hold mesa-tb375fc $(dpkg-query -W -f '${Package}\n' 'linux-image-*-tb375fc') >/dev/null
+
+apt-get clean
+rm -rf /var/lib/apt/lists/* /tmp/* /var/log/*.log
+: > /etc/machine-id

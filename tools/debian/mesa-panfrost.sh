@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Build a Mali-G615 capable Mesa (panfrost only; trixie's LLVM 19 for the CLC shaders) for Debian 13 "trixie"
+# Build a Mali-G615 capable Mesa (panfrost GL + panvk Vulkan, llvmpipe as the CPU fallback; trixie's LLVM 19) for Debian 13 "trixie"
 # arm64 and package it as mesa-tb375fc_<ver>_arm64.deb.
 # Source: Debian's own Mesa source package from experimental (checked by apt).
 # The package installs to /opt/mesa-tb375fc and puts that first in the linker
@@ -52,7 +52,7 @@ upver=${ver%-*}
 echo "Mesa $ver (upstream $upver)" | tee "$out/build.log"
 cd src
 meson setup build --prefix="$prefix" --libdir=lib --buildtype=release -Db_ndebug=true \
-  -Dgallium-drivers=panfrost,softpipe -Dvulkan-drivers= -Dllvm=enabled -Dshared-llvm=enabled \
+  -Dgallium-drivers=panfrost,llvmpipe -Dvulkan-drivers=panfrost -Dllvm=enabled -Dshared-llvm=enabled \
   -Dplatforms=x11,wayland -Degl=enabled -Dgbm=enabled -Dglx=dri -Dglvnd=enabled \
   -Dgles1=disabled -Dgles2=enabled -Dlmsensors=enabled \
   -Dgallium-va=disabled -Dgallium-rusticl=false -Dvalgrind=disabled -Dlibunwind=disabled \
@@ -69,6 +69,13 @@ cat > "$pkg/usr/share/glvnd/egl_vendor.d/10_mesa_tb375fc.json" <<JSON
 }
 JSON
 rm -f "$pkg$prefix/share/glvnd/egl_vendor.d/50_mesa.json"
+# The Vulkan loader reads ICDs from /usr/share/vulkan/icd.d; Mesa's JSON already names the absolute library path.
+mkdir -p "$pkg/usr/share/vulkan/icd.d"
+for icd in "$pkg$prefix"/share/vulkan/icd.d/*.json; do
+  [ -e "$icd" ] || { echo "stop: no Vulkan ICD was installed" >&2; exit 1; }
+  grep -q "\"$prefix/lib/" "$icd" || { echo "stop: $icd does not name $prefix/lib" >&2; exit 1; }
+  mv "$icd" "$pkg/usr/share/vulkan/icd.d/$(basename "${icd%.json}")-tb375fc.json"
+done
 # 00- sorts before Debian's aarch64-linux-gnu.conf, so these libraries win.
 echo "$prefix/lib" > "$pkg/etc/ld.so.conf.d/00-mesa-tb375fc.conf"
 # Package metadata; dependencies come from the libraries actually linked.
@@ -82,12 +89,12 @@ Package: mesa-tb375fc
 Version: ${upver}~tb375fc1
 Architecture: arm64
 Maintainer: TB375FC builder <builder@localhost>
-Depends: ${deps:+$deps, }libglvnd0, libegl1, libgl1, libgles2
+Depends: ${deps:+$deps, }libglvnd0, libegl1, libgl1, libgles2, libvulkan1
 Section: libs
 Priority: optional
-Description: Mesa $upver panfrost (Mali-G615) for Debian 13 on the Lenovo TB375FC
- Built from Debian's mesa $ver source with only the panfrost and softpipe
- Gallium drivers, using trixie's LLVM 19. Installed in $prefix and placed first in the
+Description: Mesa $upver panfrost and panvk (Mali-G615) for Debian 13 on the Lenovo TB375FC
+ Built from Debian's mesa $ver source with the panfrost and llvmpipe Gallium
+ drivers and the panvk Vulkan driver, using trixie's LLVM 19. Installed in $prefix and placed first in the
  dynamic linker path; remove the package to return to Debian's Mesa.
 CTL
 printf '#!/bin/sh\nset -e\nldconfig\n' > "$pkg/DEBIAN/postinst"

@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Debian 13 "trixie" + GNOME root file system for the Lenovo TB375FC (arm64):
+#   kernel  kernel/tb375fc (7.3.x) packaged as linux-image-*-tb375fc.deb, plus the Image of the same build
+#   mesa    Mesa 26.3 (panfrost, panvk) for trixie
+#   rootfs  mmdebstrap trixie + GNOME + both packages -> ext4 image (no accounts, no Lenovo firmware)
+# The boot image that embeds the device's private DT data is made elsewhere, never here.
+name: Debian 13 image (arm64)
+
+on:
+  push:
+    branches: [debian]
+    paths: ['tools/debian/**', '.github/workflows/debian-image.yml', 'bsp/lenovo-tb375fc/mkosi.extra/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: debian-image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kernel:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 240
+    env:
+      BUNTOS_BUILD_DIR: ${{ github.workspace }}/../kbuild
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q flex bison bc libssl-dev libelf-dev dwarves cpio kmod lz4 device-tree-compiler zstd \
+            debhelper dpkg-dev fakeroot rsync
+      - name: Build and package the kernel
+        run: |
+          set -o pipefail
+          tools/debian/kernel-deb.sh out 2>&1 | tee kernel-build.log | grep -E 'error|warning:|kernel |\.deb' | tail -n 80
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kernel-deb
+          path: out/
+      - name: Build log on failure
+        if: failure()
+        run: tail -n 200 kernel-build.log || true
+
+  mesa:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 300
+    container: debian:trixie
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build Mesa (panfrost, panvk)
+        run: tools/debian/mesa-panfrost.sh out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mesa-trixie-arm64
+          path: out/
+      - name: Build log on failure
+        if: failure()
+        run: tail -n 200 out/build.log || true
+
+  rootfs:
+    needs: [kernel, mesa]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    container:
+      image: debian:trixie
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: kernel-deb
+          path: debs
+      - uses: actions/download-artifact@v4
+        with:
+          name: mesa-trixie-arm64
+          path: debs
+      - name: Tools
+        run: |
+          apt-get update -q
+          apt-get install -y -q --no-install-recommends mmdebstrap e2fsprogs zstd debian-archive-keyring ca-certificates
+      - name: Build the root file system
+        run: tools/debian/rootfs-trixie.sh debs out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tb375fc-trixie-rootfs
+          path: out/
+          compression-level: 0
