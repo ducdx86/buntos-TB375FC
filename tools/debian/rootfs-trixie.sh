@@ -51,6 +51,8 @@ pkgs=(
   python3 i2c-tools gpiod evtest busybox-static openssh-server usbutils pciutils
   # apps (eog: the sandboxed loaders of Loupe fail here)
   firefox-esr eog xournalpp
+  # hardware video: Firefox reaches the VA-API driver of the decoder through the system libavcodec
+  libavcodec61 vainfo
   # power: balanced / power-saver in the GNOME menu
   power-profiles-daemon
 )
@@ -68,6 +70,7 @@ mmdebstrap --mode=root --variant=important --architectures=arm64 \
   --customize-hook="sync-in $overlay /" \
   --customize-hook='chroot "$1" sh -c "DEBIAN_FRONTEND=noninteractive apt-get install -y -q -t trixie-backports firmware-misc-nonfree"' \
   --customize-hook='chroot "$1" sh -c "DEBIAN_FRONTEND=noninteractive apt-get install -y -q /tmp/*.deb && rm -f /tmp/*.deb"' \
+  --customize-hook="mkdir -p \"\$1/tmp/vaapi\" && cp $repo/bsp/lenovo-tb375fc/vaapi/mt6897_va.c $repo/bsp/lenovo-tb375fc/vaapi/Makefile \"\$1/tmp/vaapi/\"" \
   --customize-hook="chroot \"\$1\" /bin/bash -s < $here/rootfs-trixie-chroot.sh" \
   --customize-hook='chroot "$1" dpkg-query -W -f="\${Package}\t\${Version}\n" > "$1/../packages.tsv"' \
   trixie "$root" http://deb.debian.org/debian

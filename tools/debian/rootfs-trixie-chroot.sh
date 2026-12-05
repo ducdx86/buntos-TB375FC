@@ -86,6 +86,21 @@ monitor.bluez.properties = {
 }
 EOF2
 
+# VA-API driver of the MT6897 video decoder (bsp/lenovo-tb375fc/vaapi, MIT), built against trixie's libva.
+# libva looks for the driver by the DRM driver's name, panthor, hence the second name.
+# Without the decoder up (buntos-video.service) it backs off and the apps decode in software.
+DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends build-essential pkg-config libva-dev linux-libc-dev
+make -C /tmp/vaapi mt6897_vdec_drv_video.so
+install -D -m 0644 /tmp/vaapi/mt6897_vdec_drv_video.so /usr/lib/aarch64-linux-gnu/dri/mt6897_vdec_drv_video.so
+ln -sf mt6897_vdec_drv_video.so /usr/lib/aarch64-linux-gnu/dri/panthor_drv_video.so
+DEBIAN_FRONTEND=noninteractive apt-get purge -y -q --auto-remove build-essential pkg-config libva-dev linux-libc-dev
+mkdir -p /etc/firefox-esr
+cat > /etc/firefox-esr/tb375fc-video.js <<'EOF2'
+// Hardware video decode through VA-API (the MT6897 decoder is not on Firefox's list)
+pref("media.ffmpeg.vaapi.enabled", true);
+pref("media.hardware-video-decoding.force-enabled", true);
+EOF2
+
 # Mesa from /opt/mesa-tb375fc wins over Debian's (ld.so.conf.d/00-mesa-tb375fc.conf).
 ldconfig
 ldconfig -p | grep '/opt/mesa-tb375fc/lib/libgbm.so.1' >/dev/null || { echo "stop: libgbm does not come from /opt/mesa-tb375fc" >&2; exit 1; }
