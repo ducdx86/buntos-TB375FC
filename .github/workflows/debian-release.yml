@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Publish a finished "Debian 13 image (arm64)" run as a GitHub release, so the files can be
+# downloaded without logging in. The rootfs is recompressed with gzip because the tablet's
+# initramfs (busybox) has no zstd. Nothing private is in these files (no device data, no firmware).
+name: Debian 13 release
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: run id of a successful "Debian 13 image (arm64)" run
+        required: true
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN: ${{ inputs.run_id }}
+    steps:
+      - name: Download the run's artifacts
+        run: |
+          mkdir -p dl out
+          gh run download "$RUN" -R "$GITHUB_REPOSITORY" -D dl
+          find dl -type f -printf '%s %p\n'
+      - name: Repack
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y -q zstd e2fsprogs pigz
+          zstd -d -q dl/tb375fc-trixie-rootfs/tb375fc-trixie-root.ext4.zst -o root.ext4
+          e2fsck -fy root.ext4 >/dev/null || true
+          resize2fs -M root.ext4
+          e2fsck -fn root.ext4
+          pigz -6 -c root.ext4 > out/tb375fc-trixie-root.ext4.gz
+          stat -c '%s' root.ext4 > out/root-ext4-bytes.txt
+          sha256sum root.ext4 | cut -d' ' -f1 > out/root-ext4-sha256.txt
+          cp dl/tb375fc-trixie-rootfs/packages.tsv dl/tb375fc-trixie-rootfs/build-info.txt out/
+          cp dl/kernel-deb/*.deb dl/mesa-trixie-arm64/*.deb out/
+          (cd out && sha256sum * > SHA256SUMS && cat SHA256SUMS)
+          ls -l out
+      - name: Release
+        run: |
+          tag="trixie-$(date -u +%Y%m%d)-r$RUN"
+          gh release create "$tag" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Debian 13 for TB375FC ($tag)" \
+            --notes "Debian 13 trixie + GNOME rootfs (ext4, label linux, gzip), Linux 7.3.7-tb375fc and Mesa 26.3 packages, built by run $RUN. Test build. No accounts: GNOME first-run setup creates one." \
+            out/*
