@@ -25,7 +25,7 @@ Link: https://github.com/u0n0u/tb375fc-linux
  1 file changed, 47 insertions(+), 5 deletions(-)
 
 diff --git a/drivers/power/supply/mm8013.c b/drivers/power/supply/mm8013.c
-index 819667a..6a88a2b 100644
+index c38f48338..8a7d6a931 100644
 --- a/drivers/power/supply/mm8013.c
 +++ b/drivers/power/supply/mm8013.c
 @@ -11,6 +11,7 @@

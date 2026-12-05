@@ -29,6 +29,7 @@ MediaTek drivers use only bit 0, and enable and clear it the same way.
  1 file changed, 74 insertions(+), 11 deletions(-)
 
 diff --git a/drivers/mfd/mtk-spmi-pmic.c b/drivers/mfd/mtk-spmi-pmic.c
+index 5828fab28..d88765028 100644
 --- a/drivers/mfd/mtk-spmi-pmic.c
 +++ b/drivers/mfd/mtk-spmi-pmic.c
 @@ -31,6 +31,10 @@

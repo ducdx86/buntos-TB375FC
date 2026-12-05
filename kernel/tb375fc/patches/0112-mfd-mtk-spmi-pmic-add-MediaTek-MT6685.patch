@@ -20,7 +20,7 @@ register through the SPMI bus.
  1 file changed, 7 insertions(+), 2 deletions(-)
 
 diff --git a/drivers/mfd/mtk-spmi-pmic.c b/drivers/mfd/mtk-spmi-pmic.c
-index 33b469b..5828fab 100644
+index 33b469bf6..5828fab28 100644
 --- a/drivers/mfd/mtk-spmi-pmic.c
 +++ b/drivers/mfd/mtk-spmi-pmic.c
 @@ -454,6 +454,11 @@ static int mtk_spmi_pmic_probe(struct spmi_device *sdev)

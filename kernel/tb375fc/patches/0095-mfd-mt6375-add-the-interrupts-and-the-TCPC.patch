@@ -17,10 +17,10 @@ the probe still writes nothing.
  2 files changed, 167 insertions(+), 20 deletions(-)
 
 diff --git a/drivers/mfd/Kconfig b/drivers/mfd/Kconfig
-index 251e412..013f7e1 100644
+index 219ef2064..e4be562bf 100644
 --- a/drivers/mfd/Kconfig
 +++ b/drivers/mfd/Kconfig
-@@ -1142,14 +1142,14 @@ config MFD_MT6375
+@@ -1144,14 +1144,14 @@ config MFD_MT6375
  	tristate "MediaTek MT6375 SubPMIC"
  	select MFD_CORE
  	select REGMAP
@@ -38,7 +38,7 @@ index 251e412..013f7e1 100644
  	  This driver can also be built as a module. If so, the module
  	  will be called "mt6375".
 diff --git a/drivers/mfd/mt6375.c b/drivers/mfd/mt6375.c
-index d549011..aef5c7c 100644
+index d54901130..aef5c7c3a 100644
 --- a/drivers/mfd/mt6375.c
 +++ b/drivers/mfd/mt6375.c
 @@ -4,13 +4,16 @@

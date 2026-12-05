@@ -20,10 +20,10 @@ pins that loop the test pulse back.
  create mode 100644 sound/soc/codecs/mt6368.h
 
 diff --git a/sound/soc/codecs/Kconfig b/sound/soc/codecs/Kconfig
-index e4d1391..c0936f7 100644
+index 8e251e1d8..858fa5c8a 100644
 --- a/sound/soc/codecs/Kconfig
 +++ b/sound/soc/codecs/Kconfig
-@@ -2821,6 +2821,13 @@ config SND_SOC_MT6358
+@@ -2846,6 +2846,13 @@ config SND_SOC_MT6358
  	  Enable support for the platform which uses MT6358 as
  	  external codec device.
  
@@ -38,10 +38,10 @@ index e4d1391..c0936f7 100644
  	tristate "MediaTek MT6359 Codec"
  	depends on MTK_PMIC_WRAP
 diff --git a/sound/soc/codecs/Makefile b/sound/soc/codecs/Makefile
-index aa0396e..099bee9 100644
+index 3d122ace7..c739cd6a0 100644
 --- a/sound/soc/codecs/Makefile
 +++ b/sound/soc/codecs/Makefile
-@@ -193,6 +193,7 @@ snd-soc-mt6351-y := mt6351.o
+@@ -194,6 +194,7 @@ snd-soc-mt6351-y := mt6351.o
  snd-soc-mt6357-y := mt6357.o
  snd-soc-mt6358-y := mt6358.o
  snd-soc-mt6359-y := mt6359.o
@@ -49,7 +49,7 @@ index aa0396e..099bee9 100644
  snd-soc-mt6359-accdet-y := mt6359-accdet.o
  snd-soc-mt6660-y := mt6660.o
  snd-soc-nau8315-y := nau8315.o
-@@ -629,6 +630,7 @@ obj-$(CONFIG_SND_SOC_MT6351)	+= snd-soc-mt6351.o
+@@ -633,6 +634,7 @@ obj-$(CONFIG_SND_SOC_MT6351)	+= snd-soc-mt6351.o
  obj-$(CONFIG_SND_SOC_MT6357)	+= snd-soc-mt6357.o
  obj-$(CONFIG_SND_SOC_MT6358)	+= snd-soc-mt6358.o
  obj-$(CONFIG_SND_SOC_MT6359)	+= snd-soc-mt6359.o
@@ -59,7 +59,7 @@ index aa0396e..099bee9 100644
  obj-$(CONFIG_SND_SOC_NAU8315)   += snd-soc-nau8315.o
 diff --git a/sound/soc/codecs/mt6368.c b/sound/soc/codecs/mt6368.c
 new file mode 100644
-index 0000000..e08cf81
+index 000000000..e08cf8131
 --- /dev/null
 +++ b/sound/soc/codecs/mt6368.c
 @@ -0,0 +1,991 @@
@@ -1056,7 +1056,7 @@ index 0000000..e08cf81
 +MODULE_LICENSE("GPL");
 diff --git a/sound/soc/codecs/mt6368.h b/sound/soc/codecs/mt6368.h
 new file mode 100644
-index 0000000..72898d2
+index 000000000..72898d2fa
 --- /dev/null
 +++ b/sound/soc/codecs/mt6368.h
 @@ -0,0 +1,203 @@

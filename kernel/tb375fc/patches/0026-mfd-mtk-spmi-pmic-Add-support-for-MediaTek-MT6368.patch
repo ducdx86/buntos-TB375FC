@@ -17,7 +17,7 @@ oneplus/mt6897_b_16.0.0_oneplus_pad).
  2 files changed, 26 insertions(+)
 
 diff --git a/drivers/mfd/mtk-spmi-pmic.c b/drivers/mfd/mtk-spmi-pmic.c
-index 719c3d1..33b469b 100644
+index 719c3d103..33b469bf6 100644
 --- a/drivers/mfd/mtk-spmi-pmic.c
 +++ b/drivers/mfd/mtk-spmi-pmic.c
 @@ -405,6 +405,13 @@ static const struct mtk_spmi_pmic_irq_grp mt6363_irq_groups[] = {
@@ -57,7 +57,7 @@ index 719c3d1..33b469b 100644
  	{ /* sentinel */ }
  };
 diff --git a/include/linux/mfd/mt63x3_spmi/registers.h b/include/linux/mfd/mt63x3_spmi/registers.h
-index a1a088d..333b815 100644
+index a1a088dcd..333b81553 100644
 --- a/include/linux/mfd/mt63x3_spmi/registers.h
 +++ b/include/linux/mfd/mt63x3_spmi/registers.h
 @@ -24,6 +24,17 @@

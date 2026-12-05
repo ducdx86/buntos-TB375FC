@@ -14,7 +14,7 @@ on the TDM link, and later to the PMIC codec.
 
 diff --git a/Documentation/devicetree/bindings/sound/mediatek,mt6897-afe.yaml b/Documentation/devicetree/bindings/sound/mediatek,mt6897-afe.yaml
 new file mode 100644
-index 0000000..1625ce0
+index 000000000..1625ce064
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/sound/mediatek,mt6897-afe.yaml
 @@ -0,0 +1,112 @@
@@ -132,7 +132,7 @@ index 0000000..1625ce0
 +...
 diff --git a/Documentation/devicetree/bindings/sound/mediatek,mt6897-mt6368.yaml b/Documentation/devicetree/bindings/sound/mediatek,mt6897-mt6368.yaml
 new file mode 100644
-index 0000000..f91879e
+index 000000000..f91879e9e
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/sound/mediatek,mt6897-mt6368.yaml
 @@ -0,0 +1,99 @@

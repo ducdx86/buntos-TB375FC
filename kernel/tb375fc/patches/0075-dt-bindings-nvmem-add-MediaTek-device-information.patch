@@ -12,7 +12,7 @@ some GPU fuses from it at offsets beyond the end of the copy.
 
 diff --git a/Documentation/devicetree/bindings/nvmem/mediatek,mt6897-devinfo.yaml b/Documentation/devicetree/bindings/nvmem/mediatek,mt6897-devinfo.yaml
 new file mode 100644
-index 0000000..e694096
+index 000000000..e6940960d
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/nvmem/mediatek,mt6897-devinfo.yaml
 @@ -0,0 +1,47 @@

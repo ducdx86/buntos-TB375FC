@@ -27,7 +27,7 @@ stayed in DONE for the 15 minutes watched.
  1 file changed, 21 insertions(+), 2 deletions(-)
 
 diff --git a/drivers/power/supply/mt6375-charger.c b/drivers/power/supply/mt6375-charger.c
-index c1347b6..31e36fb 100644
+index c1347b687..31e36fbcd 100644
 --- a/drivers/power/supply/mt6375-charger.c
 +++ b/drivers/power/supply/mt6375-charger.c
 @@ -136,6 +136,8 @@

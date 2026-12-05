@@ -19,7 +19,7 @@ their domain and mminfra, which the display depends on, up and down again.
  4 files changed, 207 insertions(+)
 
 diff --git a/drivers/clk/mediatek/Kconfig b/drivers/clk/mediatek/Kconfig
-index 932229bb6..16a826017 100644
+index 4cd344877..e64f0eb1a 100644
 --- a/drivers/clk/mediatek/Kconfig
 +++ b/drivers/clk/mediatek/Kconfig
 @@ -425,6 +425,26 @@ config COMMON_CLK_MT6897_UFSSYS
@@ -50,7 +50,7 @@ index 932229bb6..16a826017 100644
  	tristate "Clock driver for MediaTek MT7622"
  	depends on ARCH_MEDIATEK || COMPILE_TEST
 diff --git a/drivers/clk/mediatek/Makefile b/drivers/clk/mediatek/Makefile
-index 8fbafab15..02225361b 100644
+index 2b815d1fe..c621052dd 100644
 --- a/drivers/clk/mediatek/Makefile
 +++ b/drivers/clk/mediatek/Makefile
 @@ -40,6 +40,8 @@ obj-$(CONFIG_COMMON_CLK_MT6897_IMP_IIC_WRAP) += clk-mt6897-imp_iic_wrap.o

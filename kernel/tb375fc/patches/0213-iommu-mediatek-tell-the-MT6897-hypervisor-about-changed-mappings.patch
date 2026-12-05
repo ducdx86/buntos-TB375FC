@@ -20,7 +20,7 @@ Without the hypervisor the query fails and nothing changes.
  1 file changed, 44 insertions(+), 2 deletions(-)
 
 diff --git a/drivers/iommu/mtk_iommu.c b/drivers/iommu/mtk_iommu.c
-index 3d93c0243..60b400760 100644
+index 8b5ada6d8..5a1acda56 100644
 --- a/drivers/iommu/mtk_iommu.c
 +++ b/drivers/iommu/mtk_iommu.c
 @@ -119,6 +119,10 @@

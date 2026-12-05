@@ -64,7 +64,7 @@ Signed-off-by: AngeloGioacchino Del Regno <angelogioacchino.delregno@collabora.c
  10 files changed, 635 insertions(+), 50 deletions(-)
 
 diff --git a/drivers/gpu/drm/mediatek/Kconfig b/drivers/gpu/drm/mediatek/Kconfig
-index ad8c8b82368141b085ec21091ec6df70e763f3b5..eadc9529b1a558e1f37340adade64f2abcb97cbd 100644
+index ad8c8b823..eadc9529b 100644
 --- a/drivers/gpu/drm/mediatek/Kconfig
 +++ b/drivers/gpu/drm/mediatek/Kconfig
 @@ -11,6 +11,7 @@ config DRM_MEDIATEK
@@ -76,7 +76,7 @@ index ad8c8b82368141b085ec21091ec6df70e763f3b5..eadc9529b1a558e1f37340adade64f2a
  	select DRM_MIPI_DSI
  	select DRM_PANEL
 diff --git a/drivers/gpu/drm/mediatek/Makefile b/drivers/gpu/drm/mediatek/Makefile
-index 952d294642fb4eb3ff4b3fb009e2ab25f08dff7c..03b3470ea5b55a8452855763abaecda7f97dc568 100644
+index 952d29464..03b3470ea 100644
 --- a/drivers/gpu/drm/mediatek/Makefile
 +++ b/drivers/gpu/drm/mediatek/Makefile
 @@ -5,6 +5,7 @@ mediatek-drm-y := mtk_crtc.o \
@@ -88,7 +88,7 @@ index 952d294642fb4eb3ff4b3fb009e2ab25f08dff7c..03b3470ea5b55a8452855763abaecda7
  		  mtk_disp_merge.o \
  		  mtk_disp_ovl.o \
 diff --git a/drivers/gpu/drm/mediatek/mtk_crtc.c b/drivers/gpu/drm/mediatek/mtk_crtc.c
-index 97e3ff412e6ee5abb1dff4d118fb65a6e2336101..5cdfdd9017603b8e57e11f79a26527ce361ec23c 100644
+index 97e3ff412..5cdfdd901 100644
 --- a/drivers/gpu/drm/mediatek/mtk_crtc.c
 +++ b/drivers/gpu/drm/mediatek/mtk_crtc.c
 @@ -22,6 +22,7 @@
@@ -141,7 +141,7 @@ index 97e3ff412e6ee5abb1dff4d118fb65a6e2336101..5cdfdd9017603b8e57e11f79a26527ce
  	for (i = 0; i < mtk_crtc->layer_nr; i++) {
  		struct drm_plane *plane = &mtk_crtc->planes[i];
 diff --git a/drivers/gpu/drm/mediatek/mtk_ddp_comp.c b/drivers/gpu/drm/mediatek/mtk_ddp_comp.c
-index 9672ea1f91a2b5635ab680feb53151609da5d1ac..13aaf12ecbe5e539157a4e3197d299db108f1724 100644
+index 9672ea1f9..13aaf12ec 100644
 --- a/drivers/gpu/drm/mediatek/mtk_ddp_comp.c
 +++ b/drivers/gpu/drm/mediatek/mtk_ddp_comp.c
 @@ -40,12 +40,6 @@
@@ -216,7 +216,7 @@ index 9672ea1f91a2b5635ab680feb53151609da5d1ac..13aaf12ecbe5e539157a4e3197d299db
  	    type == MTK_DISP_MERGE ||
  	    type == MTK_DISP_OVL ||
 diff --git a/drivers/gpu/drm/mediatek/mtk_ddp_comp.h b/drivers/gpu/drm/mediatek/mtk_ddp_comp.h
-index 3f3d43f4330da480f2780e54c4ba86d5da07c400..99bf1e1015daa386c474be89a4a1ce76c5c3b888 100644
+index 3f3d43f43..99bf1e101 100644
 --- a/drivers/gpu/drm/mediatek/mtk_ddp_comp.h
 +++ b/drivers/gpu/drm/mediatek/mtk_ddp_comp.h
 @@ -20,6 +20,7 @@ struct drm_crtc;
@@ -250,7 +250,7 @@ index 3f3d43f4330da480f2780e54c4ba86d5da07c400..99bf1e1015daa386c474be89a4a1ce76
  {
  	if (comp->funcs && comp->funcs->start)
 diff --git a/drivers/gpu/drm/mediatek/mtk_disp_drv.h b/drivers/gpu/drm/mediatek/mtk_disp_drv.h
-index 679d413bf10be1e2fc4804a60a3fbe5d734614f6..5a823de07cdef3eedf2ebaf4597f3d944630b199 100644
+index 679d413bf..5a823de07 100644
 --- a/drivers/gpu/drm/mediatek/mtk_disp_drv.h
 +++ b/drivers/gpu/drm/mediatek/mtk_disp_drv.h
 @@ -6,6 +6,7 @@
@@ -280,7 +280,7 @@ index 679d413bf10be1e2fc4804a60a3fbe5d734614f6..5a823de07cdef3eedf2ebaf4597f3d94
  void mtk_gamma_clk_disable(struct device *dev);
 diff --git a/drivers/gpu/drm/mediatek/mtk_disp_dsc.c b/drivers/gpu/drm/mediatek/mtk_disp_dsc.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..c9e2de26005442a0a2450b6c8fc4bc2f30a7c2bd
+index 000000000..c9e2de260
 --- /dev/null
 +++ b/drivers/gpu/drm/mediatek/mtk_disp_dsc.c
 @@ -0,0 +1,449 @@
@@ -734,7 +734,7 @@ index 0000000000000000000000000000000000000000..c9e2de26005442a0a2450b6c8fc4bc2f
 +	},
 +};
 diff --git a/drivers/gpu/drm/mediatek/mtk_drm_drv.c b/drivers/gpu/drm/mediatek/mtk_drm_drv.c
-index dc8e3e917dd771b950167d04c1ab87c14dbabf72..f39acc073c141c0a10f3ea105ba72970db9f48c0 100644
+index dc8e3e917..f39acc073 100644
 --- a/drivers/gpu/drm/mediatek/mtk_drm_drv.c
 +++ b/drivers/gpu/drm/mediatek/mtk_drm_drv.c
 @@ -1169,6 +1169,7 @@ static int mtk_drm_probe(struct platform_device *pdev)
@@ -754,7 +754,7 @@ index dc8e3e917dd771b950167d04c1ab87c14dbabf72..f39acc073c141c0a10f3ea105ba72970
  	&mtk_disp_merge_driver,
  	&mtk_disp_ovl_adaptor_driver,
 diff --git a/drivers/gpu/drm/mediatek/mtk_drm_drv.h b/drivers/gpu/drm/mediatek/mtk_drm_drv.h
-index d48da019a4a3eba044020f40fea9b2bcbd21c5e3..43aac2d956e7793e620b6ce463fdf3accd3ca0ae 100644
+index d48da019a..43aac2d95 100644
 --- a/drivers/gpu/drm/mediatek/mtk_drm_drv.h
 +++ b/drivers/gpu/drm/mediatek/mtk_drm_drv.h
 @@ -71,6 +71,7 @@ struct mtk_drm_private {
@@ -766,7 +766,7 @@ index d48da019a4a3eba044020f40fea9b2bcbd21c5e3..43aac2d956e7793e620b6ce463fdf3ac
  extern struct platform_driver mtk_disp_merge_driver;
  extern struct platform_driver mtk_disp_ovl_adaptor_driver;
 diff --git a/drivers/gpu/drm/mediatek/mtk_dsi.c b/drivers/gpu/drm/mediatek/mtk_dsi.c
-index 49dfc0f825cb6aa062287ab782ba7720a7759d01..bb7dd82d8e593fbc26927e162aec8bba2bca78ec 100644
+index 796113933..d9b723189 100644
 --- a/drivers/gpu/drm/mediatek/mtk_dsi.c
 +++ b/drivers/gpu/drm/mediatek/mtk_dsi.c
 @@ -18,6 +18,8 @@

@@ -43,7 +43,7 @@ afterwards until it was plugged in again. That has not been explained.
  1 file changed, 128 insertions(+), 2 deletions(-)
 
 diff --git a/drivers/power/supply/mt6375-charger.c b/drivers/power/supply/mt6375-charger.c
-index aac302512d7e24e25f4f8a2b8575abcd3c7020d0..c1347b687788a4bc76c8be39e132586c2b7f9f75 100644
+index aac302512..c1347b687 100644
 --- a/drivers/power/supply/mt6375-charger.c
 +++ b/drivers/power/supply/mt6375-charger.c
 @@ -25,6 +25,7 @@

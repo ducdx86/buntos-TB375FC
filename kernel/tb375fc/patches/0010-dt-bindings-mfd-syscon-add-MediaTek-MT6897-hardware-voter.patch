@@ -7,22 +7,19 @@ simple syscon.
 
 ---
 diff --git a/Documentation/devicetree/bindings/mfd/syscon.yaml b/Documentation/devicetree/bindings/mfd/syscon.yaml
-index e22867088..169e8d100 100644
+index 945a168b6..ee4225b49 100644
 --- a/Documentation/devicetree/bindings/mfd/syscon.yaml
 +++ b/Documentation/devicetree/bindings/mfd/syscon.yaml
-@@ -86,6 +86,7 @@ select:
-           - mediatek,mt2701-pctl-a-syscfg
-           - mediatek,mt2712-pctl-a-syscfg
-           - mediatek,mt6397-pctl-pmic-syscfg
-+          - mediatek,mt6897-hwv
-           - mediatek,mt7981-topmisc
-           - mediatek,mt7988-topmisc
-           - mediatek,mt8135-pctl-a-syscfg
-@@ -199,6 +200,7 @@ properties:
-               - mediatek,mt2701-pctl-a-syscfg
+@@ -86,6 +86,7 @@ properties:
                - mediatek,mt2712-pctl-a-syscfg
                - mediatek,mt6397-pctl-pmic-syscfg
-+              - mediatek,mt6897-hwv
                - mediatek,mt7981-topmisc
++          - mediatek,mt6897-hwv
                - mediatek,mt7988-topmisc
                - mediatek,mt8135-pctl-a-syscfg
+               - mediatek,mt8135-pctl-b-syscfg
+@@ -170,3 +171,4 @@ examples:
+         reg = <0x01c00000 0x1000>;
+     };
+ ...
++              - mediatek,mt6897-hwv

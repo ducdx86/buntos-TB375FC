@@ -15,7 +15,7 @@ l2-hash-values, the only way to set it in the Mali driver.
  1 file changed, 4 insertions(+), 1 deletion(-)
 
 diff --git a/Documentation/devicetree/bindings/gpu/arm,mali-valhall-csf.yaml b/Documentation/devicetree/bindings/gpu/arm,mali-valhall-csf.yaml
-index 8eccd43..5839374 100644
+index 8eccd4338..583937476 100644
 --- a/Documentation/devicetree/bindings/gpu/arm,mali-valhall-csf.yaml
 +++ b/Documentation/devicetree/bindings/gpu/arm,mali-valhall-csf.yaml
 @@ -18,6 +18,7 @@ properties:

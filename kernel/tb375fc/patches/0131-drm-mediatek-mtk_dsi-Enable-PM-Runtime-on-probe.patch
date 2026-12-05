@@ -20,7 +20,7 @@ Signed-off-by: AngeloGioacchino Del Regno <angelogioacchino.delregno@collabora.c
  1 file changed, 4 insertions(+)
 
 diff --git a/drivers/gpu/drm/mediatek/mtk_dsi.c b/drivers/gpu/drm/mediatek/mtk_dsi.c
-index ea79260491b6e3a885258ae442840a3f01b071a0..9857a872622810efb52e7cd415629acc02859b68 100644
+index d4602f1e3..ea34dcbc4 100644
 --- a/drivers/gpu/drm/mediatek/mtk_dsi.c
 +++ b/drivers/gpu/drm/mediatek/mtk_dsi.c
 @@ -1390,6 +1390,10 @@ static int mtk_dsi_probe(struct platform_device *pdev)

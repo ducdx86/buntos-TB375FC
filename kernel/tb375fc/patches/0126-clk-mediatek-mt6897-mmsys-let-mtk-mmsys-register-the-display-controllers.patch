@@ -15,7 +15,7 @@ NULL when mtk-mmsys goes away. Make it find it the same way.
  2 files changed, 49 insertions(+), 9 deletions(-)
 
 diff --git a/drivers/clk/mediatek/clk-mt6897-mmsys.c b/drivers/clk/mediatek/clk-mt6897-mmsys.c
-index fc1a9988f49731c89eb79f591bf40d4288cf564e..804dc9cf809620bd76511385b949b108190d9860 100644
+index fc1a9988f..804dc9cf8 100644
 --- a/drivers/clk/mediatek/clk-mt6897-mmsys.c
 +++ b/drivers/clk/mediatek/clk-mt6897-mmsys.c
 @@ -371,25 +371,58 @@ static const struct mtk_clk_desc mminfra_mcd = {
@@ -87,7 +87,7 @@ index fc1a9988f49731c89eb79f591bf40d4288cf564e..804dc9cf809620bd76511385b949b108
  MODULE_DESCRIPTION("MediaTek MT6897 mmsys clocks driver");
  MODULE_LICENSE("GPL");
 diff --git a/drivers/clk/mediatek/clk-mtk.c b/drivers/clk/mediatek/clk-mtk.c
-index 3dfdd3a422f8021a6dc99192ad398c7a74293f84..763ac1eb31e484a94f7fd61a001935298f745a0b 100644
+index 3dfdd3a42..763ac1eb3 100644
 --- a/drivers/clk/mediatek/clk-mtk.c
 +++ b/drivers/clk/mediatek/clk-mtk.c
 @@ -634,6 +634,13 @@ static void __mtk_clk_simple_remove(struct platform_device *pdev,

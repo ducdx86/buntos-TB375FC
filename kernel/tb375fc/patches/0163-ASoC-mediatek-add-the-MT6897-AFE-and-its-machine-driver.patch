@@ -57,7 +57,7 @@ settings.
  create mode 100644 sound/soc/mediatek/mt6897/mt6897-reg.h
 
 diff --git a/sound/soc/mediatek/Kconfig b/sound/soc/mediatek/Kconfig
-index 4af7bbb..d324d5c 100644
+index 224746e76..adc24de19 100644
 --- a/sound/soc/mediatek/Kconfig
 +++ b/sound/soc/mediatek/Kconfig
 @@ -363,6 +363,28 @@ config SND_SOC_MT8365_MT6357
@@ -90,7 +90,7 @@ index 4af7bbb..d324d5c 100644
  	tristate "ASoC support for Mediatek MT8196 chip"
  	depends on ARCH_MEDIATEK
 diff --git a/sound/soc/mediatek/Makefile b/sound/soc/mediatek/Makefile
-index a6815a3..9ca5a3b 100644
+index a6815a3c5..9ca5a3b1d 100644
 --- a/sound/soc/mediatek/Makefile
 +++ b/sound/soc/mediatek/Makefile
 @@ -2,6 +2,7 @@
@@ -103,7 +103,7 @@ index a6815a3..9ca5a3b 100644
  obj-$(CONFIG_SND_SOC_MT8183) += mt8183/
 diff --git a/sound/soc/mediatek/mt6897/Makefile b/sound/soc/mediatek/mt6897/Makefile
 new file mode 100644
-index 0000000..8b041f6
+index 000000000..8b041f6b8
 --- /dev/null
 +++ b/sound/soc/mediatek/mt6897/Makefile
 @@ -0,0 +1,13 @@
@@ -122,7 +122,7 @@ index 0000000..8b041f6
 +obj-$(CONFIG_SND_SOC_MT6897_MT6368) += mt6897-mt6368.o
 diff --git a/sound/soc/mediatek/mt6897/mt6897-afe-clk.c b/sound/soc/mediatek/mt6897/mt6897-afe-clk.c
 new file mode 100644
-index 0000000..861b94e
+index 000000000..861b94eb2
 --- /dev/null
 +++ b/sound/soc/mediatek/mt6897/mt6897-afe-clk.c
 @@ -0,0 +1,242 @@
@@ -370,7 +370,7 @@ index 0000000..861b94e
 +}
 diff --git a/sound/soc/mediatek/mt6897/mt6897-afe-clk.h b/sound/soc/mediatek/mt6897/mt6897-afe-clk.h
 new file mode 100644
-index 0000000..ee9c867
+index 000000000..ee9c86728
 --- /dev/null
 +++ b/sound/soc/mediatek/mt6897/mt6897-afe-clk.h
 @@ -0,0 +1,50 @@
@@ -426,7 +426,7 @@ index 0000000..ee9c867
 +#endif
 diff --git a/sound/soc/mediatek/mt6897/mt6897-afe-common.h b/sound/soc/mediatek/mt6897/mt6897-afe-common.h
 new file mode 100644
-index 0000000..5b937a4
+index 000000000..5b937a4d7
 --- /dev/null
 +++ b/sound/soc/mediatek/mt6897/mt6897-afe-common.h
 @@ -0,0 +1,92 @@
@@ -524,7 +524,7 @@ index 0000000..5b937a4
 +#endif
 diff --git a/sound/soc/mediatek/mt6897/mt6897-afe-pcm.c b/sound/soc/mediatek/mt6897/mt6897-afe-pcm.c
 new file mode 100644
-index 0000000..7fb6042
+index 000000000..7fb6042f5
 --- /dev/null
 +++ b/sound/soc/mediatek/mt6897/mt6897-afe-pcm.c
 @@ -0,0 +1,789 @@
@@ -1319,7 +1319,7 @@ index 0000000..7fb6042
 +MODULE_LICENSE("GPL");
 diff --git a/sound/soc/mediatek/mt6897/mt6897-dai-adda.c b/sound/soc/mediatek/mt6897/mt6897-dai-adda.c
 new file mode 100644
-index 0000000..6c53505
+index 000000000..6c535059c
 --- /dev/null
 +++ b/sound/soc/mediatek/mt6897/mt6897-dai-adda.c
 @@ -0,0 +1,246 @@
@@ -1571,7 +1571,7 @@ index 0000000..6c53505
 +}
 diff --git a/sound/soc/mediatek/mt6897/mt6897-dai-i2s.c b/sound/soc/mediatek/mt6897/mt6897-dai-i2s.c
 new file mode 100644
-index 0000000..54d6e1d
+index 000000000..54d6e1df1
 --- /dev/null
 +++ b/sound/soc/mediatek/mt6897/mt6897-dai-i2s.c
 @@ -0,0 +1,496 @@
@@ -2073,7 +2073,7 @@ index 0000000..54d6e1d
 +}
 diff --git a/sound/soc/mediatek/mt6897/mt6897-interconnection.h b/sound/soc/mediatek/mt6897/mt6897-interconnection.h
 new file mode 100644
-index 0000000..1358dd5
+index 000000000..1358dd510
 --- /dev/null
 +++ b/sound/soc/mediatek/mt6897/mt6897-interconnection.h
 @@ -0,0 +1,112 @@
@@ -2191,7 +2191,7 @@ index 0000000..1358dd5
 +#endif
 diff --git a/sound/soc/mediatek/mt6897/mt6897-mt6368.c b/sound/soc/mediatek/mt6897/mt6897-mt6368.c
 new file mode 100644
-index 0000000..bf746b4
+index 000000000..bf746b4a3
 --- /dev/null
 +++ b/sound/soc/mediatek/mt6897/mt6897-mt6368.c
 @@ -0,0 +1,298 @@
@@ -2495,7 +2495,7 @@ index 0000000..bf746b4
 +MODULE_LICENSE("GPL");
 diff --git a/sound/soc/mediatek/mt6897/mt6897-reg.h b/sound/soc/mediatek/mt6897/mt6897-reg.h
 new file mode 100644
-index 0000000..ea73ce2
+index 000000000..ea73ce2c7
 --- /dev/null
 +++ b/sound/soc/mediatek/mt6897/mt6897-reg.h
 @@ -0,0 +1,387 @@

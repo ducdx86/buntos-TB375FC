@@ -15,7 +15,7 @@ with the screen on, where 2 A gave +0.4 A.
  2 files changed, 17 insertions(+), 16 deletions(-)
 
 diff --git a/drivers/mfd/mt6375.c b/drivers/mfd/mt6375.c
-index aef5c7c..20c04ae 100644
+index aef5c7c3a..20c04aec2 100644
 --- a/drivers/mfd/mt6375.c
 +++ b/drivers/mfd/mt6375.c
 @@ -72,16 +72,16 @@ enum {
@@ -44,7 +44,7 @@ index aef5c7c..20c04ae 100644
  /*
   * A bad read before a read-modify-write can bring any value here, and setting
 diff --git a/drivers/power/supply/mt6375-charger.c b/drivers/power/supply/mt6375-charger.c
-index 0d2c6f4..8a8625e 100644
+index 0d2c6f490..8a8625e7c 100644
 --- a/drivers/power/supply/mt6375-charger.c
 +++ b/drivers/power/supply/mt6375-charger.c
 @@ -93,16 +93,17 @@

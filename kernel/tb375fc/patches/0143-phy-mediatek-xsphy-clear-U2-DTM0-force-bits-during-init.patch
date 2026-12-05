@@ -17,7 +17,7 @@ Signed-off-by: Vinod Koul <vkoul@kernel.org>
  1 file changed, 13 insertions(+)
 
 diff --git a/drivers/phy/mediatek/phy-mtk-xsphy.c b/drivers/phy/mediatek/phy-mtk-xsphy.c
-index cc1d66954212a3..b29220bc559286 100644
+index cc1d66954..b29220bc5 100644
 --- a/drivers/phy/mediatek/phy-mtk-xsphy.c
 +++ b/drivers/phy/mediatek/phy-mtk-xsphy.c
 @@ -62,6 +62,14 @@

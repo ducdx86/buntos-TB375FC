@@ -12,9 +12,10 @@ not shifted. Say that the hardware reset is held off and use the sensors.
  1 file changed, 6 insertions(+), 8 deletions(-)
 
 diff --git a/drivers/thermal/mediatek/lvts_thermal.c b/drivers/thermal/mediatek/lvts_thermal.c
+index 8127fd880..eb349a711 100644
 --- a/drivers/thermal/mediatek/lvts_thermal.c
 +++ b/drivers/thermal/mediatek/lvts_thermal.c
-@@ -677,18 +677,11 @@
+@@ -677,19 +677,12 @@ static const struct thermal_zone_device_ops lvts_ops = {
  	.set_trips = lvts_set_trips,
  };
  
@@ -28,21 +29,22 @@ diff --git a/drivers/thermal/mediatek/lvts_thermal.c b/drivers/thermal/mediatek/
  {
  	if (!(readl(LVTS_CLKEN(lvts_sensor->base)) & BIT(0)))
  		return "the controller is not clocked";
--
+ 
 -	if (readl(LVTS_PROTCTL(lvts_sensor->base)) & LVTS_PROTOFFSET_MT6897)
 -		return "the controller adds an offset to its measurements";
- 
+-
  	if (!(readl(LVTS_MONCTL0(lvts_sensor->base)) & BIT(lvts_sensor->id)))
  		return "the controller does not measure this sensor";
-@@ -1133,6 +1126,11 @@
- 		 readl(LVTS_PROTTC(lvts_ctrl->base)),
+ 
+@@ -1134,6 +1127,11 @@ static int lvts_fw_sensors_init(struct device *dev, struct lvts_ctrl *lvts_ctrl,
  		 readl(LVTS_MONINT(lvts_ctrl->base)),
  		 readl(LVTS_ID(lvts_ctrl->base)));
-+
+ 
 +	/* It holds off the hardware reset and doesn't change the measurements */
 +	if (readl(LVTS_PROTCTL(lvts_ctrl->base)) & LVTS_PROTOFFSET_MT6897)
 +		dev_warn(dev, "controller at %#x: the hardware reset is held off\n",
 +			 ctrl_data->offset);
- 
++
  	return 0;
  }
+ 

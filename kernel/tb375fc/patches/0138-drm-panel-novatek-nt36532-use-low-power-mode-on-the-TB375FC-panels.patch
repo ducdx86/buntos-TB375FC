@@ -9,7 +9,7 @@ the same.
  1 file changed, 1 insertion(+)
 
 diff --git a/drivers/gpu/drm/panel/panel-novatek-nt36532.c b/drivers/gpu/drm/panel/panel-novatek-nt36532.c
-index cbd2df23627f862c8b54cb50dcd5f29a8e966000..c01d78280cf45985e6535adf5eaf77c8626ad940 100644
+index cbd2df236..c01d78280 100644
 --- a/drivers/gpu/drm/panel/panel-novatek-nt36532.c
 +++ b/drivers/gpu/drm/panel/panel-novatek-nt36532.c
 @@ -895,6 +895,7 @@ static const struct panel_info csot_panel_info = {

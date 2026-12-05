@@ -15,7 +15,7 @@ some of the gates.
  2 files changed, 38 insertions(+), 15 deletions(-)
 
 diff --git a/Documentation/devicetree/bindings/arm/mediatek/mediatek,mmsys.yaml b/Documentation/devicetree/bindings/arm/mediatek/mediatek,mmsys.yaml
-index 3f4262e93c789c849a94f4a9e52f21edb3142d58..da03c4e4b5475aa947d25ede6b984e845f8543c0 100644
+index 3f4262e93..da03c4e4b 100644
 --- a/Documentation/devicetree/bindings/arm/mediatek/mediatek,mmsys.yaml
 +++ b/Documentation/devicetree/bindings/arm/mediatek/mediatek,mmsys.yaml
 @@ -27,6 +27,10 @@ properties:
@@ -68,7 +68,7 @@ index 3f4262e93c789c849a94f4a9e52f21edb3142d58..da03c4e4b5475aa947d25ede6b984e84
  
  examples:
 diff --git a/Documentation/devicetree/bindings/clock/mediatek,mt6897-clock.yaml b/Documentation/devicetree/bindings/clock/mediatek,mt6897-clock.yaml
-index 2d0bc678187a7d77e36dd55927bf4b7eb6b0a956..2db4978f793982aee3b22db3541a2ba9b343a5ce 100644
+index 2d0bc6781..2db4978f7 100644
 --- a/Documentation/devicetree/bindings/clock/mediatek,mt6897-clock.yaml
 +++ b/Documentation/devicetree/bindings/clock/mediatek,mt6897-clock.yaml
 @@ -21,6 +21,9 @@ description: |

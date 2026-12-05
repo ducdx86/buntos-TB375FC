@@ -10,7 +10,7 @@ panel, so that the driver can start the controller after it.
  1 file changed, 6 insertions(+)
 
 diff --git a/Documentation/devicetree/bindings/input/touchscreen/novatek,nt36532-ts.yaml b/Documentation/devicetree/bindings/input/touchscreen/novatek,nt36532-ts.yaml
-index e1625d2..08d668c 100644
+index e1625d2dd..08d668c79 100644
 --- a/Documentation/devicetree/bindings/input/touchscreen/novatek,nt36532-ts.yaml
 +++ b/Documentation/devicetree/bindings/input/touchscreen/novatek,nt36532-ts.yaml
 @@ -61,6 +61,12 @@ properties:

@@ -43,9 +43,10 @@ firmware that stopped answering. A reset while connected has not been
 tried.
 ---
 diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc.c b/drivers/net/wireless/mediatek/mt76/mt7921/soc.c
+index 61606c8d5..6ee959dbb 100644
 --- a/drivers/net/wireless/mediatek/mt76/mt7921/soc.c
 +++ b/drivers/net/wireless/mediatek/mt76/mt7921/soc.c
-@@ -695,7 +695,6 @@
+@@ -695,7 +695,6 @@ void mt7921_soc_dmashdl_init(struct mt792x_dev *dev)
  	/* Groups 0, 1, 2 and 15, and an ACK from HIF every 4 */
  	mt76_wr(dev, MT_DMASHDL_OPTIONAL, 0x00048007);
  
@@ -54,9 +55,10 @@ diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc.c b/drivers/net/wirel
  }
  
 diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc_mcu.c b/drivers/net/wireless/mediatek/mt76/mt7921/soc_mcu.c
+index 527cb8d48..8ecc4e0aa 100644
 --- a/drivers/net/wireless/mediatek/mt76/mt7921/soc_mcu.c
 +++ b/drivers/net/wireless/mediatek/mt76/mt7921/soc_mcu.c
-@@ -619,6 +619,14 @@
+@@ -619,6 +619,14 @@ int mt7921_soc_load_firmware(struct mt792x_dev *dev)
  	mt7921_soc_read_manifest(dev, manifest, sizeof(manifest));
  	dev_info(dev->mt76.dev, "firmware in memory: %s\n", manifest);
  

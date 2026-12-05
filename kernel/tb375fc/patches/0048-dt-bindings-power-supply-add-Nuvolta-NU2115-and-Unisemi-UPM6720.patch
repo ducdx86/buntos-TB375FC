@@ -12,7 +12,7 @@ regulator, and the two vendor prefixes.
 
 diff --git a/Documentation/devicetree/bindings/power/supply/nuvolta,nu2115.yaml b/Documentation/devicetree/bindings/power/supply/nuvolta,nu2115.yaml
 new file mode 100644
-index 0000000..8537e7c
+index 000000000..8537e7cfb
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/power/supply/nuvolta,nu2115.yaml
 @@ -0,0 +1,56 @@
@@ -73,10 +73,10 @@ index 0000000..8537e7c
 +        };
 +    };
 diff --git a/Documentation/devicetree/bindings/vendor-prefixes.yaml b/Documentation/devicetree/bindings/vendor-prefixes.yaml
-index 396044f..d5df856 100644
+index 9bee5cec0..1dbe6d149 100644
 --- a/Documentation/devicetree/bindings/vendor-prefixes.yaml
 +++ b/Documentation/devicetree/bindings/vendor-prefixes.yaml
-@@ -1199,6 +1199,8 @@ patternProperties:
+@@ -1235,6 +1235,8 @@ patternProperties:
      deprecated: true
    "^nutsboard,.*":
      description: NutsBoard
@@ -85,7 +85,7 @@ index 396044f..d5df856 100644
    "^nuvoton,.*":
      description: Nuvoton Technology Corporation
    "^nvd,.*":
-@@ -1763,6 +1765,8 @@ patternProperties:
+@@ -1813,6 +1815,8 @@ patternProperties:
      description: Beijing Ultrapower Software Co., Ltd.
    "^uni-t,.*":
      description: Uni-Trend Technology (China) Co., Ltd.

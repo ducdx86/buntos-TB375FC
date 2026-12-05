@@ -16,7 +16,7 @@ bootloader can leave it pending and the registers do not answer before.
  1 file changed, 138 insertions(+), 3 deletions(-)
 
 diff --git a/drivers/gpu/drm/mediatek/mtk_disp_ovl.c b/drivers/gpu/drm/mediatek/mtk_disp_ovl.c
-index 97a899e4bd99ca0f3236c1be1be9c2a28df064d6..fd7f7d4a8707c1ecb0d5de013f2dff03e9929e92 100644
+index 97a899e4b..fd7f7d4a8 100644
 --- a/drivers/gpu/drm/mediatek/mtk_disp_ovl.c
 +++ b/drivers/gpu/drm/mediatek/mtk_disp_ovl.c
 @@ -27,11 +27,16 @@

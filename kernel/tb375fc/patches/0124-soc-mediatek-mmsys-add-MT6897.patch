@@ -38,7 +38,7 @@ clock drivers.
 
 diff --git a/drivers/soc/mediatek/mt6897-mmsys.h b/drivers/soc/mediatek/mt6897-mmsys.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..b22e2a90b00e743fbfb2651169aea28d3e231bcd
+index 000000000..b22e2a90b
 --- /dev/null
 +++ b/drivers/soc/mediatek/mt6897-mmsys.h
 @@ -0,0 +1,179 @@
@@ -222,7 +222,7 @@ index 0000000000000000000000000000000000000000..b22e2a90b00e743fbfb2651169aea28d
 +
 +#endif /* __SOC_MEDIATEK_MT6897_MMSYS_H */
 diff --git a/drivers/soc/mediatek/mtk-mmsys.c b/drivers/soc/mediatek/mtk-mmsys.c
-index 2f3e0778bb175e93b4d0d8cac009b0ddffbce7a5..7f3eae9ca7d3b3408041fc4134d7bf7db6d6b291 100644
+index 2f3e0778b..7f3eae9ca 100644
 --- a/drivers/soc/mediatek/mtk-mmsys.c
 +++ b/drivers/soc/mediatek/mtk-mmsys.c
 @@ -14,6 +14,7 @@
@@ -289,10 +289,10 @@ index 2f3e0778bb175e93b4d0d8cac009b0ddffbce7a5..7f3eae9ca7d3b3408041fc4134d7bf7d
  	{ .compatible = "mediatek,mt8173-mmsys", .data = &mt8173_mmsys_driver_data },
  	{ .compatible = "mediatek,mt8183-mmsys", .data = &mt8183_mmsys_driver_data },
 diff --git a/drivers/soc/mediatek/mtk-mmsys.h b/drivers/soc/mediatek/mtk-mmsys.h
-index fe628d5f5198618f905d6af3c293e3f79cd479d9..bd1ad0dbe44701c51f5926095a733e699eaab5ff 100644
+index c51a5e334..30919e016 100644
 --- a/drivers/soc/mediatek/mtk-mmsys.h
 +++ b/drivers/soc/mediatek/mtk-mmsys.h
-@@ -113,6 +113,8 @@ struct mtk_mmsys_routes {
+@@ -120,6 +120,8 @@ struct mtk_mmsys_routes {
   * @num_resets: Number of reset bits that are defined
   * @is_vppsys: Whether the mmsys is VPPSYS (Video Processing Pipe)
   *             or VDOSYS (Video). Only VDOSYS needs to be added to drm driver.
@@ -301,7 +301,7 @@ index fe628d5f5198618f905d6af3c293e3f79cd479d9..bd1ad0dbe44701c51f5926095a733e69
   * @vsync_len: VSYNC length of the MIXER.
   *             VSYNC is usually triggered by the connector, so its length is a
   *             fixed value when the frame rate is decided, but ETHDR and
-@@ -138,6 +140,7 @@ struct mtk_mmsys_driver_data {
+@@ -145,6 +147,7 @@ struct mtk_mmsys_driver_data {
  	const u8 *rst_tb;
  	const u32 num_resets;
  	const bool is_vppsys;

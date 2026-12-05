@@ -10,7 +10,7 @@ needs on the MFD device.
  2 files changed, 61 insertions(+), 1 deletion(-)
 
 diff --git a/Documentation/devicetree/bindings/mfd/mediatek,mt6375.yaml b/Documentation/devicetree/bindings/mfd/mediatek,mt6375.yaml
-index 7906f28..5ccb45f 100644
+index 7906f2810..5ccb45f46 100644
 --- a/Documentation/devicetree/bindings/mfd/mediatek,mt6375.yaml
 +++ b/Documentation/devicetree/bindings/mfd/mediatek,mt6375.yaml
 @@ -27,6 +27,9 @@ properties:
@@ -71,7 +71,7 @@ index 7906f28..5ccb45f 100644
      };
 diff --git a/Documentation/devicetree/bindings/usb/mediatek,mt6375-tcpc.yaml b/Documentation/devicetree/bindings/usb/mediatek,mt6375-tcpc.yaml
 new file mode 100644
-index 0000000..08d1c6e
+index 000000000..08d1c6ebd
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/usb/mediatek,mt6375-tcpc.yaml
 @@ -0,0 +1,35 @@

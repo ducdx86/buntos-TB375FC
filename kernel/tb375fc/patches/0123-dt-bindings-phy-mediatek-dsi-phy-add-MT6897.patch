@@ -8,7 +8,7 @@ register offsets and its lanes are in another order.
  1 file changed, 1 insertion(+)
 
 diff --git a/Documentation/devicetree/bindings/phy/mediatek,dsi-phy.yaml b/Documentation/devicetree/bindings/phy/mediatek,dsi-phy.yaml
-index c6d0bbdbe0e2277190fb05374c09383d655ea411..958297fa2617cc10a0d289719fa1c3f79af05747 100644
+index 9df1dbe12..b4c8d5b41 100644
 --- a/Documentation/devicetree/bindings/phy/mediatek,dsi-phy.yaml
 +++ b/Documentation/devicetree/bindings/phy/mediatek,dsi-phy.yaml
 @@ -37,6 +37,7 @@ properties:
@@ -18,4 +18,4 @@ index c6d0bbdbe0e2277190fb05374c09383d655ea411..958297fa2617cc10a0d289719fa1c3f7
 +      - const: mediatek,mt6897-mipi-tx
        - const: mediatek,mt8173-mipi-tx
        - const: mediatek,mt8183-mipi-tx
- 
+       - const: mediatek,mt8196-mipi-tx

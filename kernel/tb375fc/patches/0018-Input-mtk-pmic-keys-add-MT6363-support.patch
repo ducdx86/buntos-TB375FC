@@ -21,10 +21,10 @@ android_kernel_modules_and_devicetree_oneplus_mt6897, branch
 oneplus/mt6897_b_16.0.0_oneplus_pad).
 ---
 diff --git a/drivers/input/keyboard/Kconfig b/drivers/input/keyboard/Kconfig
-index 9d1019b..f0505dd 100644
+index d8c64f333..4fec85210 100644
 --- a/drivers/input/keyboard/Kconfig
 +++ b/drivers/input/keyboard/Kconfig
-@@ -789,7 +789,7 @@ config KEYBOARD_MT6779
+@@ -751,7 +751,7 @@ config KEYBOARD_MT6779
  
  config KEYBOARD_MTK_PMIC
  	tristate "MediaTek PMIC keys support"
@@ -34,7 +34,7 @@ index 9d1019b..f0505dd 100644
  	  Say Y here if you want to use the pmic keys (powerkey/homekey).
  
 diff --git a/drivers/input/keyboard/mtk-pmic-keys.c b/drivers/input/keyboard/mtk-pmic-keys.c
-index c78d9f6..28b7d53 100644
+index c78d9f6d9..28b7d5303 100644
 --- a/drivers/input/keyboard/mtk-pmic-keys.c
 +++ b/drivers/input/keyboard/mtk-pmic-keys.c
 @@ -15,9 +15,11 @@
@@ -263,7 +263,7 @@ index c78d9f6..28b7d53 100644
  			if (keys->keys[index].irq_r < 0)
  				return keys->keys[index].irq_r;
 diff --git a/include/linux/mfd/mt63x3_spmi/registers.h b/include/linux/mfd/mt63x3_spmi/registers.h
-index 8089272..a1a088d 100644
+index 808927280..a1a088dcd 100644
 --- a/include/linux/mfd/mt63x3_spmi/registers.h
 +++ b/include/linux/mfd/mt63x3_spmi/registers.h
 @@ -13,6 +13,8 @@

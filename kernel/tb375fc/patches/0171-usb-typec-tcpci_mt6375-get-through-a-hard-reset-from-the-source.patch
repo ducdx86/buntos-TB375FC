@@ -43,7 +43,7 @@ took a new plug.
  1 file changed, 47 insertions(+), 3 deletions(-)
 
 diff --git a/drivers/usb/typec/tcpm/tcpci_mt6375.c b/drivers/usb/typec/tcpm/tcpci_mt6375.c
-index 09cf181..87ca3a5 100644
+index 09cf1815d..87ca3a5c2 100644
 --- a/drivers/usb/typec/tcpm/tcpci_mt6375.c
 +++ b/drivers/usb/typec/tcpm/tcpci_mt6375.c
 @@ -163,9 +163,26 @@ static int mt6375_tcpc_init(struct tcpci *tcpci, struct tcpci_data *data)

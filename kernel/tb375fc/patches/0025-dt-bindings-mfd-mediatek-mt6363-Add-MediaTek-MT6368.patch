@@ -13,7 +13,7 @@ keys for the MT6368 and the MT6373, so do not allow a keys node for them.
  1 file changed, 47 insertions(+), 1 deletion(-)
 
 diff --git a/Documentation/devicetree/bindings/mfd/mediatek,mt6363.yaml b/Documentation/devicetree/bindings/mfd/mediatek,mt6363.yaml
-index 7bdb129..015e313 100644
+index 7bdb12909..015e313c2 100644
 --- a/Documentation/devicetree/bindings/mfd/mediatek,mt6363.yaml
 +++ b/Documentation/devicetree/bindings/mfd/mediatek,mt6363.yaml
 @@ -30,6 +30,7 @@ properties:

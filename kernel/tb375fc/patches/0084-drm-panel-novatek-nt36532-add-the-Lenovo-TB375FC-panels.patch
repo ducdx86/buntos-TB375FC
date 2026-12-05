@@ -48,9 +48,10 @@ configuration as it comes, so this has not run on the tablet yet.
  2 files changed, 522 insertions(+), 13 deletions(-)
 
 diff --git a/drivers/gpu/drm/panel/Kconfig b/drivers/gpu/drm/panel/Kconfig
+index 2dcb0616b..e22d07c8a 100644
 --- a/drivers/gpu/drm/panel/Kconfig
 +++ b/drivers/gpu/drm/panel/Kconfig
-@@ -633,8 +633,9 @@
+@@ -688,8 +688,9 @@ config DRM_PANEL_NOVATEK_NT36532
  	help
  	  Say Y here if you want to enable support for the panels built
  	  around the Novatek NT36532 display controller, such as some
@@ -63,6 +64,7 @@ diff --git a/drivers/gpu/drm/panel/Kconfig b/drivers/gpu/drm/panel/Kconfig
  config DRM_PANEL_NOVATEK_NT36672A
  	tristate "Novatek NT36672A DSI panel"
 diff --git a/drivers/gpu/drm/panel/panel-novatek-nt36532.c b/drivers/gpu/drm/panel/panel-novatek-nt36532.c
+index 41d2721e0..cbd2df236 100644
 --- a/drivers/gpu/drm/panel/panel-novatek-nt36532.c
 +++ b/drivers/gpu/drm/panel/panel-novatek-nt36532.c
 @@ -4,8 +4,12 @@
@@ -87,7 +89,7 @@ diff --git a/drivers/gpu/drm/panel/panel-novatek-nt36532.c b/drivers/gpu/drm/pan
  #include <drm/drm_mipi_dsi.h>
  #include <drm/drm_modes.h>
  #include <drm/drm_panel.h>
-@@ -30,26 +36,56 @@
+@@ -30,26 +36,56 @@ struct nt36532 {
  	struct drm_dsc_config dsc;
  	struct gpio_desc *reset_gpio;
  	struct regulator_bulk_data *supplies;
@@ -105,20 +107,18 @@ diff --git a/drivers/gpu/drm/panel/panel-novatek-nt36532.c b/drivers/gpu/drm/pan
  	unsigned int lanes;
  	enum mipi_dsi_pixel_format format;
  	unsigned long mode_flags;
--
 +	/* Maximum HS rate of each lane in Hz, where the panel has one */
 +	unsigned long hs_rate;
-+
+ 
 +	/* The only mode, or the modes in order of preference */
  	const struct drm_display_mode display_mode;
 +	const struct panel_mode *modes;
 +	unsigned int num_modes;
  
  	const struct drm_dsc_config *dsc_cfg;
--
 +	/* Fill in the rest of dsc_cfg, for a panel with fixed parameters */
 +	int (*dsc_params)(struct drm_dsc_config *dsc);
-+
+ 
 +	void (*reset)(struct nt36532 *ctx);
  	int (*init_sequence)(struct nt36532 *ctx);
 +	int (*off_sequence)(struct nt36532 *ctx);
@@ -146,7 +146,7 @@ diff --git a/drivers/gpu/drm/panel/panel-novatek-nt36532.c b/drivers/gpu/drm/pan
  static inline struct nt36532 *to_nt36532(struct drm_panel *panel)
  {
  	return container_of(panel, struct nt36532, panel);
-@@ -58,7 +94,8 @@
+@@ -58,7 +94,8 @@ static inline struct nt36532 *to_nt36532(struct drm_panel *panel)
  static inline struct mipi_dsi_device *to_primary_dsi(struct nt36532 *ctx)
  {
  	/* Sync on DSI1 for dual dsi */
@@ -156,7 +156,7 @@ diff --git a/drivers/gpu/drm/panel/panel-novatek-nt36532.c b/drivers/gpu/drm/pan
  }
  
  static void nt36532_reset(struct nt36532 *ctx)
-@@ -71,6 +108,41 @@
+@@ -71,6 +108,41 @@ static void nt36532_reset(struct nt36532 *ctx)
  	usleep_range(15000, 15100);
  }
  
@@ -198,7 +198,7 @@ diff --git a/drivers/gpu/drm/panel/panel-novatek-nt36532.c b/drivers/gpu/drm/pan
  static int nt36532_prepare(struct drm_panel *panel)
  {
  	struct nt36532 *ctx = to_nt36532(panel);
-@@ -81,11 +153,19 @@
+@@ -81,11 +153,19 @@ static int nt36532_prepare(struct drm_panel *panel)
  	if (ret < 0)
  		return ret;
  
@@ -219,7 +219,7 @@ diff --git a/drivers/gpu/drm/panel/panel-novatek-nt36532.c b/drivers/gpu/drm/pan
  		regulator_bulk_disable(ARRAY_SIZE(nt36532_supplies),
  				       ctx->supplies);
  		return ret;
-@@ -113,11 +193,12 @@
+@@ -113,11 +193,12 @@ static int nt36532_unprepare(struct drm_panel *panel)
  	struct device *dev = &ctx->dsi[0]->dev;
  	int ret;
  
@@ -233,13 +233,10 @@ diff --git a/drivers/gpu/drm/panel/panel-novatek-nt36532.c b/drivers/gpu/drm/pan
  	regulator_bulk_disable(ARRAY_SIZE(nt36532_supplies), ctx->supplies);
  
  	return 0;
-@@ -128,9 +209,34 @@
+@@ -128,9 +209,34 @@ static int nt36532_get_modes(struct drm_panel *panel,
  {
  	struct nt36532 *ctx = to_nt36532(panel);
  	const struct panel_info *panel_info = ctx->panel_info;
--
--	return drm_connector_helper_get_modes_fixed(connector,
--						    &panel_info->display_mode);
 +	unsigned int i;
 +
 +	if (!panel_info->num_modes)
@@ -262,7 +259,9 @@ diff --git a/drivers/gpu/drm/panel/panel-novatek-nt36532.c b/drivers/gpu/drm/pan
 +
 +		drm_mode_probed_add(connector, mode);
 +	}
-+
+ 
+-	return drm_connector_helper_get_modes_fixed(connector,
+-						    &panel_info->display_mode);
 +	connector->display_info.width_mm = panel_info->modes[0].mode.width_mm;
 +	connector->display_info.height_mm = panel_info->modes[0].mode.height_mm;
 +	ctx->connector = connector;
@@ -271,7 +270,7 @@ diff --git a/drivers/gpu/drm/panel/panel-novatek-nt36532.c b/drivers/gpu/drm/pan
  }
  
  static const struct drm_panel_funcs nt36532_panel_funcs = {
-@@ -313,6 +419,335 @@
+@@ -313,6 +419,335 @@ static const struct drm_dsc_config csot_dsc_cfg = {
  	.block_pred_enable = true,
  };
  
@@ -607,7 +606,7 @@ diff --git a/drivers/gpu/drm/panel/panel-novatek-nt36532.c b/drivers/gpu/drm/pan
  static int nt36532_probe(struct mipi_dsi_device *dsi)
  {
  	struct mipi_dsi_device_info dsi_info = {"nt36532-secondary", 0, NULL};
-@@ -346,7 +781,32 @@
+@@ -346,7 +781,32 @@ static int nt36532_probe(struct mipi_dsi_device *dsi)
  	if (!panel_info)
  		return -ENODEV;
  
@@ -640,7 +639,7 @@ diff --git a/drivers/gpu/drm/panel/panel-novatek-nt36532.c b/drivers/gpu/drm/pan
  
  	if (panel_info->is_dual_dsi) {
  		num_dsi = 2;
-@@ -377,9 +837,24 @@
+@@ -377,9 +837,24 @@ static int nt36532_probe(struct mipi_dsi_device *dsi)
  
  	ctx->panel.prepare_prev_first = true;
  
@@ -668,7 +667,7 @@ diff --git a/drivers/gpu/drm/panel/panel-novatek-nt36532.c b/drivers/gpu/drm/pan
  
  	ret = devm_drm_panel_add(dev, &ctx->panel);
  	if (ret < 0)
-@@ -389,6 +864,7 @@
+@@ -389,6 +864,7 @@ static int nt36532_probe(struct mipi_dsi_device *dsi)
  		ctx->dsi[i]->lanes = panel_info->lanes;
  		ctx->dsi[i]->format = panel_info->format;
  		ctx->dsi[i]->mode_flags = panel_info->mode_flags;
@@ -676,7 +675,7 @@ diff --git a/drivers/gpu/drm/panel/panel-novatek-nt36532.c b/drivers/gpu/drm/pan
  		ctx->dsi[i]->dsc = &ctx->dsc;
  		ret = devm_mipi_dsi_attach(dev, ctx->dsi[i]);
  		if (ret < 0) {
-@@ -407,12 +883,44 @@
+@@ -407,12 +883,44 @@ static const struct panel_info csot_panel_info = {
  		      MIPI_DSI_MODE_LPM | MIPI_DSI_MODE_DSC_ALL_SLICES_IN_PKT,
  	.display_mode = csot_display_mode,
  	.dsc_cfg = &csot_dsc_cfg,
@@ -685,7 +684,7 @@ diff --git a/drivers/gpu/drm/panel/panel-novatek-nt36532.c b/drivers/gpu/drm/pan
 +	.off_sequence = nt36532_off,
  	.is_dual_dsi = true,
  };
-+
+ 
 +#define TB375FC_PANEL_INFO(_init_sequence, _panel_id_high)			\
 +	{									\
 +		.lanes = 4,							\
@@ -714,7 +713,7 @@ diff --git a/drivers/gpu/drm/panel/panel-novatek-nt36532.c b/drivers/gpu/drm/pan
 +
 +static const struct panel_info tb375fc_boe_panel_info =
 +	TB375FC_PANEL_INFO(tb375fc_boe_init_sequence, &tb375fc_tianma_panel_info);
- 
++
  static const struct of_device_id nt36532_of_match[] = {
  	{ .compatible = "csot,ppc100hb1-1", .data = &csot_panel_info },
 +	{ .compatible = "lenovo,tb375fc-nt36532", .data = &tb375fc_boe_panel_info },

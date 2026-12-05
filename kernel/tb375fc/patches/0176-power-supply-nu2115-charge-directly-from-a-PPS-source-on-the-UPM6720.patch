@@ -35,7 +35,7 @@ took 4.2 A in for +6.9 A at 56 %.
  1 file changed, 1032 insertions(+), 11 deletions(-)
 
 diff --git a/drivers/power/supply/nu2115_charger.c b/drivers/power/supply/nu2115_charger.c
-index a3ff033..ee0c1ae 100644
+index a3ff033e6..ee0c1ae0a 100644
 --- a/drivers/power/supply/nu2115_charger.c
 +++ b/drivers/power/supply/nu2115_charger.c
 @@ -1,28 +1,55 @@

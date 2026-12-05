@@ -13,7 +13,7 @@ property for the reset cells gets a condition of its own.
  2 files changed, 47 insertions(+), 3 deletions(-)
 
 diff --git a/Documentation/devicetree/bindings/clock/mediatek,mt6897-clock.yaml b/Documentation/devicetree/bindings/clock/mediatek,mt6897-clock.yaml
-index 60db799..fd3ad4e 100644
+index 60db7997f..fd3ad4e59 100644
 --- a/Documentation/devicetree/bindings/clock/mediatek,mt6897-clock.yaml
 +++ b/Documentation/devicetree/bindings/clock/mediatek,mt6897-clock.yaml
 @@ -29,6 +29,11 @@ properties:
@@ -65,7 +65,7 @@ index 60db799..fd3ad4e 100644
 +        #clock-cells = <1>;
 +    };
 diff --git a/include/dt-bindings/clock/mediatek,mt6897-clock.h b/include/dt-bindings/clock/mediatek,mt6897-clock.h
-index 7f52c80..e7daf90 100644
+index 7f52c80a0..e7daf902e 100644
 --- a/include/dt-bindings/clock/mediatek,mt6897-clock.h
 +++ b/include/dt-bindings/clock/mediatek,mt6897-clock.h
 @@ -271,4 +271,28 @@

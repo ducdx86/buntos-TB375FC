@@ -25,7 +25,7 @@ Signed-off-by: AngeloGioacchino Del Regno <angelogioacchino.delregno@collabora.c
 
 diff --git a/Documentation/devicetree/bindings/mfd/mediatek,mt6363.yaml b/Documentation/devicetree/bindings/mfd/mediatek,mt6363.yaml
 new file mode 100644
-index 0000000..18711d3
+index 000000000..18711d374
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/mfd/mediatek,mt6363.yaml
 @@ -0,0 +1,107 @@

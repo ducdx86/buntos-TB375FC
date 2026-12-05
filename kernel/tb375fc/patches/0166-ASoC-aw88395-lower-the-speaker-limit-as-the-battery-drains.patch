@@ -22,10 +22,10 @@ it, so they are left out.
  4 files changed, 200 insertions(+)
 
 diff --git a/sound/soc/codecs/aw88395/aw88395.c b/sound/soc/codecs/aw88395/aw88395.c
-index 3a201cf..17c12ca 100644
+index 2f4108624..5f7fc7505 100644
 --- a/sound/soc/codecs/aw88395/aw88395.c
 +++ b/sound/soc/codecs/aw88395/aw88395.c
-@@ -431,6 +431,7 @@ static void aw88395_codec_remove(struct snd_soc_component *aw_codec)
+@@ -426,6 +426,7 @@ static void aw88395_codec_remove(struct snd_soc_component *aw_codec)
  	struct aw88395 *aw88395 = snd_soc_component_get_drvdata(aw_codec);
  
  	cancel_delayed_work_sync(&aw88395->start_work);
@@ -34,10 +34,10 @@ index 3a201cf..17c12ca 100644
  
  static const struct snd_soc_component_driver soc_codec_dev_aw88395 = {
 diff --git a/sound/soc/codecs/aw88395/aw88395_device.c b/sound/soc/codecs/aw88395/aw88395_device.c
-index 79c3135..51d3659 100644
+index 12d42d275..28165c950 100644
 --- a/sound/soc/codecs/aw88395/aw88395_device.c
 +++ b/sound/soc/codecs/aw88395/aw88395_device.c
-@@ -12,6 +12,8 @@
+@@ -13,6 +13,8 @@
  #include <linux/i2c.h>
  #include <linux/minmax.h>
  #include <linux/regmap.h>
@@ -46,7 +46,7 @@ index 79c3135..51d3659 100644
  #include "aw88395_device.h"
  #include "aw88395_reg.h"
  
-@@ -1387,6 +1389,165 @@ static int aw_dev_dsp_check(struct aw_device *aw_dev)
+@@ -1375,6 +1377,165 @@ static int aw_dev_dsp_check(struct aw_device *aw_dev)
  	return ret;
  }
  
@@ -212,7 +212,7 @@ index 79c3135..51d3659 100644
  static void aw_dev_update_cali_re(struct aw_cali_desc *cali_desc)
  {
  	struct aw_device *aw_dev =
-@@ -1460,6 +1621,9 @@ int aw88395_dev_start(struct aw_device *aw_dev)
+@@ -1448,6 +1609,9 @@ int aw88395_dev_start(struct aw_device *aw_dev)
  	/* enable tx feedback */
  	aw_dev_i2s_tx_enable(aw_dev, true);
  
@@ -222,7 +222,7 @@ index 79c3135..51d3659 100644
  	/* close mute */
  	aw88395_dev_mute(aw_dev, false);
  	/* clear inturrupt */
-@@ -1499,6 +1663,8 @@ int aw88395_dev_stop(struct aw_device *aw_dev)
+@@ -1487,6 +1651,8 @@ int aw88395_dev_stop(struct aw_device *aw_dev)
  
  	aw_dev->status = AW88395_DEV_PW_OFF;
  
@@ -231,7 +231,7 @@ index 79c3135..51d3659 100644
  	/* set mute */
  	aw88395_dev_mute(aw_dev, true);
  	usleep_range(AW88395_4000_US, AW88395_4000_US + 100);
-@@ -1548,6 +1714,7 @@ int aw88395_dev_init(struct aw_device *aw_dev, struct aw_container *aw_cfg)
+@@ -1536,6 +1702,7 @@ int aw88395_dev_init(struct aw_device *aw_dev, struct aw_container *aw_cfg)
  		dev_err(aw_dev->dev, "aw_dev acf parse failed");
  		return -EINVAL;
  	}
@@ -239,7 +239,7 @@ index 79c3135..51d3659 100644
  	aw_dev->fade_in_time = AW88395_1000_US / 10;
  	aw_dev->fade_out_time = AW88395_1000_US >> 1;
  	aw_dev->prof_cur = aw_dev->prof_info.prof_desc[0].id;
-@@ -1610,11 +1777,18 @@ static int aw_dev_init(struct aw_device *aw_dev)
+@@ -1598,11 +1765,18 @@ static int aw_dev_init(struct aw_device *aw_dev)
  
  	aw_dev->fade_step = AW88395_VOLUME_STEP_DB;
  	aw_dev->volume_desc.ctl_volume = AW88395_VOL_DEFAULT_VALUE;
@@ -259,7 +259,7 @@ index 79c3135..51d3659 100644
  {
  	return aw_dev->prof_info.count;
 diff --git a/sound/soc/codecs/aw88395/aw88395_device.h b/sound/soc/codecs/aw88395/aw88395_device.h
-index 7b74eeb..5f2fa48 100644
+index 7b74eeb84..5f2fa48ab 100644
 --- a/sound/soc/codecs/aw88395/aw88395_device.h
 +++ b/sound/soc/codecs/aw88395/aw88395_device.h
 @@ -10,6 +10,7 @@
@@ -314,7 +314,7 @@ index 7b74eeb..5f2fa48 100644
  int aw88395_dev_stop(struct aw_device *aw_dev);
  int aw88395_dev_fw_update(struct aw_device *aw_dev, bool up_dsp_fw_en, bool force_up_en);
 diff --git a/sound/soc/codecs/aw88395/aw88395_reg.h b/sound/soc/codecs/aw88395/aw88395_reg.h
-index e64f24e..fb25baa 100644
+index e64f24e97..fb25baa77 100644
 --- a/sound/soc/codecs/aw88395/aw88395_reg.h
 +++ b/sound/soc/codecs/aw88395/aw88395_reg.h
 @@ -372,6 +372,8 @@ enum aw88395_id {

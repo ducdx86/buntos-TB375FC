@@ -21,17 +21,18 @@ Do the same for a UART whose node has mediatek,syscon-pad-mode.
  2 files changed, 41 insertions(+), 2 deletions(-)
 
 diff --git a/drivers/tty/serial/8250/8250_mtk.c b/drivers/tty/serial/8250/8250_mtk.c
-index e6a56cf..2dc5b98 100644
+index 841d64f6a..27cb6a9ac 100644
 --- a/drivers/tty/serial/8250/8250_mtk.c
 +++ b/drivers/tty/serial/8250/8250_mtk.c
-@@ -7,12 +7,14 @@
+@@ -7,6 +7,7 @@
   */
  #include <linux/clk.h>
  #include <linux/io.h>
 +#include <linux/mfd/syscon.h>
  #include <linux/module.h>
+ #include <linux/of.h>
  #include <linux/of_irq.h>
- #include <linux/of_platform.h>
+@@ -14,6 +15,7 @@
  #include <linux/pinctrl/consumer.h>
  #include <linux/platform_device.h>
  #include <linux/pm_runtime.h>
@@ -39,7 +40,7 @@ index e6a56cf..2dc5b98 100644
  #include <linux/serial_8250.h>
  #include <linux/serial_reg.h>
  #include <linux/console.h>
-@@ -58,6 +60,10 @@
+@@ -59,6 +61,10 @@
  #define MTK_UART_XON1		40	/* I/O: Xon character 1 */
  #define MTK_UART_XOFF1		42	/* I/O: Xoff character 1 */
  
@@ -50,7 +51,7 @@ index e6a56cf..2dc5b98 100644
  #ifdef CONFIG_SERIAL_8250_DMA
  enum dma_rx_status {
  	DMA_RX_START = 0,
-@@ -77,6 +83,8 @@ struct mtk8250_data {
+@@ -78,6 +84,8 @@ struct mtk8250_data {
  	enum dma_rx_status	rx_status;
  #endif
  	int			rx_wakeup_irq;
@@ -59,7 +60,7 @@ index e6a56cf..2dc5b98 100644
  };
  
  /* flow control mode */
-@@ -188,11 +196,25 @@ static void mtk8250_dma_enable(struct uart_8250_port *up)
+@@ -189,11 +197,25 @@ static void mtk8250_dma_enable(struct uart_8250_port *up)
  }
  #endif
  
@@ -86,7 +87,7 @@ index e6a56cf..2dc5b98 100644
  
  	/* disable DMA for console */
  	if (uart_console(port))
-@@ -205,6 +227,8 @@ static int mtk8250_startup(struct uart_port *port)
+@@ -206,6 +228,8 @@ static int mtk8250_startup(struct uart_port *port)
  #endif
  	memset(&port->icount, 0, sizeof(port->icount));
  
@@ -95,7 +96,7 @@ index e6a56cf..2dc5b98 100644
  	return serial8250_do_startup(port);
  }
  
-@@ -474,10 +498,22 @@ static bool mtk8250_dma_filter(struct dma_chan *chan, void *param)
+@@ -475,10 +499,22 @@ static bool mtk8250_dma_filter(struct dma_chan *chan, void *param)
  static int mtk8250_probe_of(struct platform_device *pdev, struct uart_port *p,
  			   struct mtk8250_data *data)
  {
@@ -118,7 +119,7 @@ index e6a56cf..2dc5b98 100644
  	data->uart_clk = devm_clk_get_enabled(&pdev->dev, "baud");
  	if (IS_ERR(data->uart_clk)) {
  		/*
-@@ -499,7 +535,7 @@ static int mtk8250_probe_of(struct platform_device *pdev, struct uart_port *p,
+@@ -500,7 +536,7 @@ static int mtk8250_probe_of(struct platform_device *pdev, struct uart_port *p,
  
  	data->dma = NULL;
  #ifdef CONFIG_SERIAL_8250_DMA
@@ -127,7 +128,7 @@ index e6a56cf..2dc5b98 100644
  	if (dmacnt == 2) {
  		data->dma = devm_kzalloc(&pdev->dev, sizeof(*data->dma),
  					 GFP_KERNEL);
-@@ -639,6 +675,8 @@ static int __maybe_unused mtk8250_resume(struct device *dev)
+@@ -644,6 +680,8 @@ static int __maybe_unused mtk8250_resume(struct device *dev)
  		disable_irq_wake(irq);
  	pinctrl_pm_select_default_state(dev);
  
@@ -137,10 +138,10 @@ index e6a56cf..2dc5b98 100644
  
  	return 0;
 diff --git a/drivers/tty/serial/8250/Kconfig b/drivers/tty/serial/8250/Kconfig
-index fc3e58d..69d4e25 100644
+index 1d3f7e57e..df1851439 100644
 --- a/drivers/tty/serial/8250/Kconfig
 +++ b/drivers/tty/serial/8250/Kconfig
-@@ -485,6 +485,7 @@ config SERIAL_8250_MT6577
+@@ -495,6 +495,7 @@ config SERIAL_8250_MT6577
  	tristate "Mediatek serial port support"
  	depends on SERIAL_8250
  	depends on ARCH_MEDIATEK || COMPILE_TEST

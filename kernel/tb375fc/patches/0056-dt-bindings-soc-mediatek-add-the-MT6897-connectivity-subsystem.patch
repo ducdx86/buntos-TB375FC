@@ -20,7 +20,7 @@ compatible, and their schema goes by the node name.
 
 diff --git a/Documentation/devicetree/bindings/soc/mediatek/mediatek,mt6897-consys-carveouts.yaml b/Documentation/devicetree/bindings/soc/mediatek/mediatek,mt6897-consys-carveouts.yaml
 new file mode 100644
-index 0000000..4cedf83
+index 000000000..4cedf837c
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/soc/mediatek/mediatek,mt6897-consys-carveouts.yaml
 @@ -0,0 +1,72 @@
@@ -98,7 +98,7 @@ index 0000000..4cedf83
 +    };
 diff --git a/Documentation/devicetree/bindings/soc/mediatek/mediatek,mt6897-consys.yaml b/Documentation/devicetree/bindings/soc/mediatek/mediatek,mt6897-consys.yaml
 new file mode 100644
-index 0000000..296cb9f
+index 000000000..296cb9fac
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/soc/mediatek/mediatek,mt6897-consys.yaml
 @@ -0,0 +1,171 @@

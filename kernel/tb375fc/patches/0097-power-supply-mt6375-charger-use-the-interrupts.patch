@@ -14,7 +14,7 @@ failure here leaves the chip alone.
  1 file changed, 80 insertions(+), 3 deletions(-)
 
 diff --git a/drivers/power/supply/mt6375-charger.c b/drivers/power/supply/mt6375-charger.c
-index 2fed29f..aac3025 100644
+index 2fed29fc2..aac302512 100644
 --- a/drivers/power/supply/mt6375-charger.c
 +++ b/drivers/power/supply/mt6375-charger.c
 @@ -3,9 +3,10 @@

@@ -17,7 +17,7 @@ stops with the first, which also sends all the commands for the panel.
  3 files changed, 21 insertions(+), 1 deletion(-)
 
 diff --git a/Documentation/devicetree/bindings/display/mediatek/mediatek,dsc.yaml b/Documentation/devicetree/bindings/display/mediatek/mediatek,dsc.yaml
-index a5b88eb97e3b01f5539d17f75944fdd43220e7af..924057dd8270c3d410b5d76001bf657af39c3783 100644
+index a5b88eb97..924057dd8 100644
 --- a/Documentation/devicetree/bindings/display/mediatek/mediatek,dsc.yaml
 +++ b/Documentation/devicetree/bindings/display/mediatek/mediatek,dsc.yaml
 @@ -21,6 +21,7 @@ properties:
@@ -29,7 +29,7 @@ index a5b88eb97e3b01f5539d17f75944fdd43220e7af..924057dd8270c3d410b5d76001bf657a
        - items:
            - const: mediatek,mt8188-disp-dsc
 diff --git a/Documentation/devicetree/bindings/display/mediatek/mediatek,dsi.yaml b/Documentation/devicetree/bindings/display/mediatek/mediatek,dsi.yaml
-index 27ffbccc2a082eb04ec4b4c8463e0e38e19c4ffb..fd7b4881e8280ccc7d08e747f8f66484db48dea7 100644
+index 27ffbccc2..fd7b4881e 100644
 --- a/Documentation/devicetree/bindings/display/mediatek/mediatek,dsi.yaml
 +++ b/Documentation/devicetree/bindings/display/mediatek/mediatek,dsi.yaml
 @@ -24,6 +24,7 @@ properties:
@@ -55,7 +55,7 @@ index 27ffbccc2a082eb04ec4b4c8463e0e38e19c4ffb..fd7b4881e8280ccc7d08e747f8f66484
      $ref: /schemas/graph.yaml#/properties/port
      description:
 diff --git a/Documentation/devicetree/bindings/display/mediatek/mediatek,ovl-2l.yaml b/Documentation/devicetree/bindings/display/mediatek/mediatek,ovl-2l.yaml
-index ac0d924a451b48362b6c24d51cffd642f91a1566..b3b76c0081b851899c1599d96d3a822d4ea0d47b 100644
+index ac0d924a4..b3b76c008 100644
 --- a/Documentation/devicetree/bindings/display/mediatek/mediatek,ovl-2l.yaml
 +++ b/Documentation/devicetree/bindings/display/mediatek/mediatek,ovl-2l.yaml
 @@ -22,6 +22,7 @@ properties:

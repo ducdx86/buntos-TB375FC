@@ -20,7 +20,7 @@ one can set.
 
 diff --git a/Documentation/devicetree/bindings/regulator/mediatek,mt6368-regulator.yaml b/Documentation/devicetree/bindings/regulator/mediatek,mt6368-regulator.yaml
 new file mode 100644
-index 0000000..ffacaaf
+index 000000000..ffacaaf6e
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/regulator/mediatek,mt6368-regulator.yaml
 @@ -0,0 +1,88 @@

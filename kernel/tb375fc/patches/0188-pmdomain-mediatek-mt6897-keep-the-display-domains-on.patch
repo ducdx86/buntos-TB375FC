@@ -17,9 +17,10 @@ measured.
  1 file changed, 9 insertions(+), 5 deletions(-)
 
 diff --git a/drivers/pmdomain/mediatek/mt6897-pm-domains.h b/drivers/pmdomain/mediatek/mt6897-pm-domains.h
+index ae81d7760..9452dc74b 100644
 --- a/drivers/pmdomain/mediatek/mt6897-pm-domains.h
 +++ b/drivers/pmdomain/mediatek/mt6897-pm-domains.h
-@@ -136,6 +136,10 @@ static enum scpsys_bus_prot_block scpsys_bus_prot_bloc
+@@ -136,6 +136,10 @@ static enum scpsys_bus_prot_block scpsys_bus_prot_blocks_mt6897[] = {
   * it keeps the display on for a framebuffer, and genpd would power off an unused
   * domain that it sees as on at sync_state, even with pd_ignore_unused.
   *
@@ -30,7 +31,7 @@ diff --git a/drivers/pmdomain/mediatek/mt6897-pm-domains.h b/drivers/pmdomain/me
   * The numbers of parent domains are lower than those of their subdomains, which
   * the reverse order of scpsys_domain_cleanup() depends on.
   */
-@@ -794,7 +798,7 @@ static const struct scpsys_hwv_domain_data scpsys_hwv_
+@@ -794,7 +798,7 @@ static const struct scpsys_hwv_domain_data scpsys_hwv_domain_data_mt6897[] = {
  		.set_sta = 0x146c,
  		.clr_sta = 0x1470,
  		.setclr_bit = 0,
@@ -39,7 +40,7 @@ diff --git a/drivers/pmdomain/mediatek/mt6897-pm-domains.h b/drivers/pmdomain/me
  	},
  	[MT6897_POWER_DOMAIN_VDE0] = {
  		.name = "vde0",
-@@ -827,7 +831,7 @@ static const struct scpsys_hwv_domain_data scpsys_hwv_
+@@ -827,7 +831,7 @@ static const struct scpsys_hwv_domain_data scpsys_hwv_domain_data_mt6897[] = {
  		.set_sta = 0x146c,
  		.clr_sta = 0x1470,
  		.setclr_bit = 3,
@@ -48,7 +49,7 @@ diff --git a/drivers/pmdomain/mediatek/mt6897-pm-domains.h b/drivers/pmdomain/me
  	},
  	[MT6897_POWER_DOMAIN_DIS1_SHUTDOWN] = {
  		.name = "dis1-shutdown",
-@@ -838,7 +842,7 @@ static const struct scpsys_hwv_domain_data scpsys_hwv_
+@@ -838,7 +842,7 @@ static const struct scpsys_hwv_domain_data scpsys_hwv_domain_data_mt6897[] = {
  		.set_sta = 0x146c,
  		.clr_sta = 0x1470,
  		.setclr_bit = 4,
@@ -57,7 +58,7 @@ diff --git a/drivers/pmdomain/mediatek/mt6897-pm-domains.h b/drivers/pmdomain/me
  	},
  	[MT6897_POWER_DOMAIN_OVL0_SHUTDOWN] = {
  		.name = "ovl0-shutdown",
-@@ -849,7 +853,7 @@ static const struct scpsys_hwv_domain_data scpsys_hwv_
+@@ -849,7 +853,7 @@ static const struct scpsys_hwv_domain_data scpsys_hwv_domain_data_mt6897[] = {
  		.set_sta = 0x146c,
  		.clr_sta = 0x1470,
  		.setclr_bit = 5,
@@ -66,7 +67,7 @@ diff --git a/drivers/pmdomain/mediatek/mt6897-pm-domains.h b/drivers/pmdomain/me
  	},
  	[MT6897_POWER_DOMAIN_OVL1_SHUTDOWN] = {
  		.name = "ovl1-shutdown",
-@@ -860,7 +864,7 @@ static const struct scpsys_hwv_domain_data scpsys_hwv_
+@@ -860,7 +864,7 @@ static const struct scpsys_hwv_domain_data scpsys_hwv_domain_data_mt6897[] = {
  		.set_sta = 0x146c,
  		.clr_sta = 0x1470,
  		.setclr_bit = 6,

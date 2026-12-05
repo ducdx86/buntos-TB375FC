@@ -21,7 +21,7 @@ Acked-by: Conor Dooley <conor.dooley@microchip.com>
 
 diff --git a/Documentation/devicetree/bindings/rtc/mediatek,mt6685-rtc.yaml b/Documentation/devicetree/bindings/rtc/mediatek,mt6685-rtc.yaml
 new file mode 100644
-index 0000000..33d42de
+index 000000000..33d42de73
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/rtc/mediatek,mt6685-rtc.yaml
 @@ -0,0 +1,32 @@

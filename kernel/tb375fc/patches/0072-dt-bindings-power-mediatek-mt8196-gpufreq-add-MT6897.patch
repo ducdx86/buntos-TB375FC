@@ -22,7 +22,7 @@ if its SRAM is safe to read.
  1 file changed, 70 insertions(+), 12 deletions(-)
 
 diff --git a/Documentation/devicetree/bindings/power/mediatek,mt8196-gpufreq.yaml b/Documentation/devicetree/bindings/power/mediatek,mt8196-gpufreq.yaml
-index 66fc59b..a37a900 100644
+index 66fc59b3c..a37a90043 100644
 --- a/Documentation/devicetree/bindings/power/mediatek,mt8196-gpufreq.yaml
 +++ b/Documentation/devicetree/bindings/power/mediatek,mt8196-gpufreq.yaml
 @@ -15,23 +15,20 @@ description:

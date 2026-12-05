@@ -24,9 +24,10 @@ doesn't. Resetting it there or powering the common part off as well makes
 no difference. Reloading the module works.
 ---
 diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc.c b/drivers/net/wireless/mediatek/mt76/mt7921/soc.c
+index 412f19b3e..c231db4ea 100644
 --- a/drivers/net/wireless/mediatek/mt76/mt7921/soc.c
 +++ b/drivers/net/wireless/mediatek/mt76/mt7921/soc.c
-@@ -640,6 +640,69 @@
+@@ -640,6 +640,69 @@ static void mt7921_soc_wf_stop(struct mt792x_dev *dev)
  	mt7921_soc_wf_power_off(dev);
  }
  
@@ -97,9 +98,10 @@ diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc.c b/drivers/net/wirel
  
  /* The rings of the host and of the modem, in the vendor's order */
 diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc.h b/drivers/net/wireless/mediatek/mt76/mt7921/soc.h
+index c6a501ea3..425274cc3 100644
 --- a/drivers/net/wireless/mediatek/mt76/mt7921/soc.h
 +++ b/drivers/net/wireless/mediatek/mt76/mt7921/soc.h
-@@ -64,5 +64,6 @@
+@@ -64,5 +64,6 @@ int mt7921_soc_load_firmware(struct mt792x_dev *dev);
  int mt7921_soc_set_nvram(struct mt792x_dev *dev);
  void mt7921_soc_set_mac_addr(struct mt792x_dev *dev);
  void mt7921_soc_read_manifest(struct mt792x_dev *dev, char *buf, size_t size);
@@ -107,9 +109,10 @@ diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc.h b/drivers/net/wirel
  
  #endif /* __MT7921_SOC_H */
 diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc_mcu.c b/drivers/net/wireless/mediatek/mt76/mt7921/soc_mcu.c
+index 46c1be693..47b2ca8c5 100644
 --- a/drivers/net/wireless/mediatek/mt76/mt7921/soc_mcu.c
 +++ b/drivers/net/wireless/mediatek/mt76/mt7921/soc_mcu.c
-@@ -425,6 +425,7 @@
+@@ -425,6 +425,7 @@ int mt7921_soc_load_firmware(struct mt792x_dev *dev)
  		return -EIO;
  	}
  	dev_info(dev->mt76.dev, "firmware running\n");

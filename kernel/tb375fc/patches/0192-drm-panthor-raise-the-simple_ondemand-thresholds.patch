@@ -18,6 +18,7 @@ final, this trades frames on light pages for less power and noise.
  1 file changed, 5 insertions(+), 3 deletions(-)
 
 diff --git a/drivers/gpu/drm/panthor/panthor_devfreq.c b/drivers/gpu/drm/panthor/panthor_devfreq.c
+index 2249b41ca..e45b5c57d 100644
 --- a/drivers/gpu/drm/panthor/panthor_devfreq.c
 +++ b/drivers/gpu/drm/panthor/panthor_devfreq.c
 @@ -241,10 +241,12 @@ int panthor_devfreq_init(struct panthor_device *ptdev)

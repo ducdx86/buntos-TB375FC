@@ -11,7 +11,7 @@ can give.
  1 file changed, 24 insertions(+), 2 deletions(-)
 
 diff --git a/Documentation/devicetree/bindings/power/supply/mediatek,mt6375-charger.yaml b/Documentation/devicetree/bindings/power/supply/mediatek,mt6375-charger.yaml
-index e0a221e..0b149d8 100644
+index e0a221ef5..0b149d87a 100644
 --- a/Documentation/devicetree/bindings/power/supply/mediatek,mt6375-charger.yaml
 +++ b/Documentation/devicetree/bindings/power/supply/mediatek,mt6375-charger.yaml
 @@ -11,12 +11,34 @@ maintainers:

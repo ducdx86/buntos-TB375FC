@@ -25,6 +25,7 @@ instead: interactive frames are latency bound and need headroom.
  3 files changed, 149 insertions(+), 10 deletions(-)
 
 diff --git a/drivers/gpu/drm/panthor/panthor_devfreq.c b/drivers/gpu/drm/panthor/panthor_devfreq.c
+index e45b5c57d..8b678bf3d 100644
 --- a/drivers/gpu/drm/panthor/panthor_devfreq.c
 +++ b/drivers/gpu/drm/panthor/panthor_devfreq.c
 @@ -4,8 +4,15 @@
@@ -238,6 +239,7 @@ diff --git a/drivers/gpu/drm/panthor/panthor_devfreq.c b/drivers/gpu/drm/panthor
  {
  	struct panthor_devfreq *pdevfreq = ptdev->devfreq;
 diff --git a/drivers/gpu/drm/panthor/panthor_devfreq.h b/drivers/gpu/drm/panthor/panthor_devfreq.h
+index f8e29e02f..0fee42aab 100644
 --- a/drivers/gpu/drm/panthor/panthor_devfreq.h
 +++ b/drivers/gpu/drm/panthor/panthor_devfreq.h
 @@ -4,6 +4,8 @@
@@ -258,6 +260,7 @@ diff --git a/drivers/gpu/drm/panthor/panthor_devfreq.h b/drivers/gpu/drm/panthor
 +
  #endif /* __PANTHOR_DEVFREQ_H__ */
 diff --git a/drivers/gpu/drm/panthor/panthor_sched.c b/drivers/gpu/drm/panthor/panthor_sched.c
+index 073fdb42a..f1f54caba 100644
 --- a/drivers/gpu/drm/panthor/panthor_sched.c
 +++ b/drivers/gpu/drm/panthor/panthor_sched.c
 @@ -3032,6 +3032,9 @@ static void update_fdinfo_stats(struct panthor_job *job)
@@ -270,7 +273,7 @@ diff --git a/drivers/gpu/drm/panthor/panthor_sched.c b/drivers/gpu/drm/panthor/p
  }
  
  void panthor_fdinfo_gather_group_samples(struct panthor_file *pfile)
-@@ -4037,7 +4040,8 @@ panthor_job_create(struct panthor_file *pfile,
+@@ -4042,7 +4045,8 @@ panthor_job_create(struct panthor_file *pfile,
  		}
  	}
  

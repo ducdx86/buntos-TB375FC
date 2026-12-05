@@ -23,6 +23,7 @@ and 0x1c with the power key down on the TB375FC, as on the MT6359.
  1 file changed, 143 insertions(+)
 
 diff --git a/drivers/input/keyboard/mtk-pmic-keys.c b/drivers/input/keyboard/mtk-pmic-keys.c
+index 28b7d5303..450b5ed50 100644
 --- a/drivers/input/keyboard/mtk-pmic-keys.c
 +++ b/drivers/input/keyboard/mtk-pmic-keys.c
 @@ -5,9 +5,12 @@
@@ -114,7 +115,7 @@ diff --git a/drivers/input/keyboard/mtk-pmic-keys.c b/drivers/input/keyboard/mtk
  };
  
  enum mtk_pmic_keys_lp_mode {
-@@ -274,9 +310,84 @@ static void mtk_pmic_keys_lp_reset_setup(struct mtk_pm
+@@ -274,9 +310,84 @@ static void mtk_pmic_keys_lp_reset_setup(struct mtk_pmic_keys *keys,
  	regmap_update_bits(keys->regmap, regs->pmic_rst_reg, mask, value);
  }
  
@@ -199,7 +200,7 @@ diff --git a/drivers/input/keyboard/mtk-pmic-keys.c b/drivers/input/keyboard/mtk
  	u32 key_deb, pressed;
  
  	if (info->regs->deb_mask) {
-@@ -289,6 +400,13 @@ static irqreturn_t mtk_pmic_keys_irq_handler_thread(in
+@@ -289,6 +400,13 @@ static irqreturn_t mtk_pmic_keys_irq_handler_thread(int irq, void *data)
  		pressed = irq == info->irq;
  	}
  
@@ -233,7 +234,7 @@ diff --git a/drivers/input/keyboard/mtk-pmic-keys.c b/drivers/input/keyboard/mtk
  	return 0;
  }
  
-@@ -430,6 +554,7 @@ static int mtk_pmic_keys_probe(struct platform_device 
+@@ -430,6 +554,7 @@ static int mtk_pmic_keys_probe(struct platform_device *pdev)
  	struct mtk_pmic_keys *keys;
  	const struct mtk_pmic_regs *mtk_pmic_regs;
  	struct input_dev *input_dev;
@@ -241,7 +242,7 @@ diff --git a/drivers/input/keyboard/mtk-pmic-keys.c b/drivers/input/keyboard/mtk
  	const struct of_device_id *of_id =
  		of_match_device(of_mtk_pmic_keys_match_tbl, &pdev->dev);
  
-@@ -446,6 +571,7 @@ static int mtk_pmic_keys_probe(struct platform_device 
+@@ -446,6 +571,7 @@ static int mtk_pmic_keys_probe(struct platform_device *pdev)
  		keys->regmap = pmic_chip->regmap;
  	}
  	mtk_pmic_regs = of_id->data;
@@ -249,7 +250,7 @@ diff --git a/drivers/input/keyboard/mtk-pmic-keys.c b/drivers/input/keyboard/mtk
  
  	keys->input_dev = input_dev = devm_input_allocate_device(keys->dev);
  	if (!input_dev) {
-@@ -459,6 +585,23 @@ static int mtk_pmic_keys_probe(struct platform_device 
+@@ -459,6 +585,23 @@ static int mtk_pmic_keys_probe(struct platform_device *pdev)
  	input_dev->id.product = 0x0001;
  	input_dev->id.version = 0x0001;
  

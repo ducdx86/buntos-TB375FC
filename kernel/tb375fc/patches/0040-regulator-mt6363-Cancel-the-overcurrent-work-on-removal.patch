@@ -18,9 +18,10 @@ Fixes: 3c36965df808 ("regulator: Add support for MediaTek MT6363 SPMI PMIC Regul
  1 file changed, 6 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/regulator/mt6363-regulator.c b/drivers/regulator/mt6363-regulator.c
+index 198db0c3e..d41d0c33f 100644
 --- a/drivers/regulator/mt6363-regulator.c
 +++ b/drivers/regulator/mt6363-regulator.c
-@@ -850,7 +850,12 @@
+@@ -850,7 +850,12 @@ static int mt6363_regulator_probe(struct platform_device *pdev)
  			return ret;
  
  		config.driver_data = info;

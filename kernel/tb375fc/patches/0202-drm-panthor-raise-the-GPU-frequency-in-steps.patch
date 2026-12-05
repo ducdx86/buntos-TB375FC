@@ -15,6 +15,7 @@ eight, 400 ms at the 50 ms polling interval). Drops are not limited.
  1 file changed, 49 insertions(+)
 
 diff --git a/drivers/gpu/drm/panthor/panthor_devfreq.c b/drivers/gpu/drm/panthor/panthor_devfreq.c
+index 8b678bf3d..65b8ab64c 100644
 --- a/drivers/gpu/drm/panthor/panthor_devfreq.c
 +++ b/drivers/gpu/drm/panthor/panthor_devfreq.c
 @@ -90,12 +90,61 @@ static void panthor_devfreq_update_utilization(struct panthor_devfreq *pdevfreq)

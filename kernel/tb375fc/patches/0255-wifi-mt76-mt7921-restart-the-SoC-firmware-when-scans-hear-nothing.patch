@@ -37,6 +37,7 @@ rfkill, a disconnection, scans while connected and a 10 MB download. A
 stall of the real kind has not been tried with this.
 ---
 diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc.c b/drivers/net/wireless/mediatek/mt76/mt7921/soc.c
+index 9bc5ac684..cea82d6f5 100644
 --- a/drivers/net/wireless/mediatek/mt76/mt7921/soc.c
 +++ b/drivers/net/wireless/mediatek/mt76/mt7921/soc.c
 @@ -150,6 +150,12 @@
@@ -52,7 +53,7 @@ diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc.c b/drivers/net/wirel
  
  static const struct mt76_connac_reg_map mt7921_soc_map[] = {
  	{ 0x830c0000, 0x400000, 0x1000 },	/* WF_MCU_BUS_CR_REMAP */
-@@ -1226,6 +1232,9 @@
+@@ -1226,6 +1232,9 @@ static void mt7921_soc_queue_rx_skb(struct mt76_dev *mdev, enum mt76_rxq_id q,
  			return;
  	} else if (le32_get_bits(rxd[0], MT_RXD0_PKT_TYPE) == PKT_TYPE_NORMAL ||
  		   le32_get_bits(rxd[0], MT_RXD0_PKT_TYPE) == PKT_TYPE_RX_EVENT) {
@@ -62,7 +63,7 @@ diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc.c b/drivers/net/wirel
  		/*
  		 * Of the frames of a scan, those on the 5 GHz channels have 1
  		 * here, with one band or two. There is one phy here, and the
-@@ -1374,11 +1383,72 @@
+@@ -1374,11 +1383,72 @@ static void mt7921_soc_rx_watch(struct mt792x_dev *dev)
  	mt792x_reset(&dev->mt76);
  }
  
@@ -137,9 +138,10 @@ diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc.c b/drivers/net/wirel
  
  static const struct mt792x_hif_ops mt7921_soc_hif_ops = {
 diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc.h b/drivers/net/wireless/mediatek/mt76/mt7921/soc.h
+index fbc88e104..3ff3d044d 100644
 --- a/drivers/net/wireless/mediatek/mt76/mt7921/soc.h
 +++ b/drivers/net/wireless/mediatek/mt76/mt7921/soc.h
-@@ -58,6 +58,19 @@
+@@ -58,6 +58,19 @@ struct mt7921_soc {
  	bool rx_watch_suspect;
  	unsigned long rx_watch_round;
  	unsigned long rx_watch_quiet;

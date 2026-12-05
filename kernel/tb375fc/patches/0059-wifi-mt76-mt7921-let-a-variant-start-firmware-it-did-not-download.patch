@@ -32,7 +32,7 @@ a hif op they don't set.
  6 files changed, 81 insertions(+), 58 deletions(-)
 
 diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/init.c b/drivers/net/wireless/mediatek/mt76/mt7921/init.c
-index 49be2fa..7ab464b 100644
+index 49be2fa4e..7ab464bfc 100644
 --- a/drivers/net/wireless/mediatek/mt76/mt7921/init.c
 +++ b/drivers/net/wireless/mediatek/mt76/mt7921/init.c
 @@ -88,7 +88,8 @@ static int __mt7921_init_hardware(struct mt792x_dev *dev)
@@ -45,7 +45,7 @@ index 49be2fa..7ab464b 100644
  	ret = mt792x_mcu_init(dev);
  	if (ret)
  		goto out;
-@@ -108,19 +109,23 @@ out:
+@@ -108,19 +109,23 @@ static int __mt7921_init_hardware(struct mt792x_dev *dev)
  
  static int mt7921_init_hardware(struct mt792x_dev *dev)
  {
@@ -84,10 +84,10 @@ index 49be2fa..7ab464b 100644
  		dev->pm.enable = true;
  		dev->pm.ds_enable_user = true;
 diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/mac.c b/drivers/net/wireless/mediatek/mt76/mt7921/mac.c
-index e699781..6841baf 100644
+index ad1352ddf..52c0f833e 100644
 --- a/drivers/net/wireless/mediatek/mt76/mt7921/mac.c
 +++ b/drivers/net/wireless/mediatek/mt76/mt7921/mac.c
-@@ -879,3 +879,52 @@ void mt7921_set_ipv6_ns_work(struct work_struct *work)
+@@ -882,3 +882,52 @@ void mt7921_set_ipv6_ns_work(struct work_struct *work)
  		skb_queue_purge(&dev->ipv6_ns_list);
  }
  #endif
@@ -141,10 +141,10 @@ index e699781..6841baf 100644
 +}
 +EXPORT_SYMBOL_GPL(mt7921e_tx_prepare_skb);
 diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/mcu.c b/drivers/net/wireless/mediatek/mt76/mt7921/mcu.c
-index 4543965..c4a3462 100644
+index fec5205b3..44ae5983e 100644
 --- a/drivers/net/wireless/mediatek/mt76/mt7921/mcu.c
 +++ b/drivers/net/wireless/mediatek/mt76/mt7921/mcu.c
-@@ -421,7 +421,8 @@ static int mt7921_load_clc(struct mt792x_dev *dev, const char *fw_name)
+@@ -424,7 +424,8 @@ static int mt7921_load_clc(struct mt792x_dev *dev, const char *fw_name)
  
  	dev->phy.clc_chan_conf = 0xff;
  	dev->regd_user = false;
@@ -154,7 +154,7 @@ index 4543965..c4a3462 100644
  		return 0;
  
  	if (mt76_is_mmio(&dev->mt76)) {
-@@ -631,7 +632,10 @@ static int mt7921_mcu_get_nic_capability(struct mt792x_phy *mphy)
+@@ -634,7 +635,10 @@ static int mt7921_mcu_get_nic_capability(struct mt792x_phy *mphy)
  							     skb);
  			break;
  		case MT_NIC_CAP_CHIP_CAP:
@@ -166,7 +166,7 @@ index 4543965..c4a3462 100644
  			break;
  		default:
  			break;
-@@ -661,7 +665,10 @@ int mt7921_run_firmware(struct mt792x_dev *dev)
+@@ -664,7 +668,10 @@ int mt7921_run_firmware(struct mt792x_dev *dev)
  {
  	int err;
  
@@ -178,7 +178,7 @@ index 4543965..c4a3462 100644
  	if (err)
  		return err;
  
-@@ -953,6 +960,9 @@ int mt7921_mcu_set_eeprom(struct mt792x_dev *dev)
+@@ -956,6 +963,9 @@ int mt7921_mcu_set_eeprom(struct mt792x_dev *dev)
  		.format = EE_FORMAT_WHOLE,
  	};
  
@@ -189,7 +189,7 @@ index 4543965..c4a3462 100644
  				 &req, sizeof(req), true);
  }
 diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/pci_mac.c b/drivers/net/wireless/mediatek/mt76/mt7921/pci_mac.c
-index 0db7acb..ae46d0a 100644
+index d5c33a0d4..d99c5229b 100644
 --- a/drivers/net/wireless/mediatek/mt76/mt7921/pci_mac.c
 +++ b/drivers/net/wireless/mediatek/mt76/mt7921/pci_mac.c
 @@ -5,54 +5,6 @@
@@ -248,10 +248,10 @@ index 0db7acb..ae46d0a 100644
  {
  	int i, err;
 diff --git a/drivers/net/wireless/mediatek/mt76/mt792x.h b/drivers/net/wireless/mediatek/mt76/mt792x.h
-index 89c3f84..6e71ced 100644
+index 7b838a865..a983b893e 100644
 --- a/drivers/net/wireless/mediatek/mt76/mt792x.h
 +++ b/drivers/net/wireless/mediatek/mt76/mt792x.h
-@@ -271,6 +271,10 @@ struct mt792x_hif_ops {
+@@ -285,6 +285,10 @@ struct mt792x_hif_ops {
  	int (*mcu_init)(struct mt792x_dev *dev);
  	int (*drv_own)(struct mt792x_dev *dev);
  	int (*fw_own)(struct mt792x_dev *dev);
@@ -261,19 +261,19 @@ index 89c3f84..6e71ced 100644
 +	int (*set_eeprom)(struct mt792x_dev *dev);
  };
  
- struct mt792x_dev {
+ struct mt792x_pcie_reg {
 diff --git a/drivers/net/wireless/mediatek/mt76/mt792x_dma.c b/drivers/net/wireless/mediatek/mt76/mt792x_dma.c
-index fc32644..7daaeeb 100644
+index e74b95fdc..c68e20934 100644
 --- a/drivers/net/wireless/mediatek/mt76/mt792x_dma.c
 +++ b/drivers/net/wireless/mediatek/mt76/mt792x_dma.c
-@@ -199,7 +199,9 @@ static void mt7927_wfdma_setup(struct mt792x_dev *dev)
+@@ -459,7 +459,9 @@ int mt792x_dma_disable(struct mt792x_dev *dev, bool force)
+ 				 MT_WFDMA0_GLO_CFG_RX_DMA_BUSY, 0, 100, 1))
+ 		return -ETIMEDOUT;
  
- static void mt792x_dma_prefetch(struct mt792x_dev *dev)
- {
 -	if (is_mt7927(&dev->mt76)) {
 +	if (dev->hif_ops->dma_prefetch) {
 +		dev->hif_ops->dma_prefetch(dev);
 +	} else if (is_mt7927(&dev->mt76)) {
- 		mt7927_dma_prefetch_setup(dev);
- 	} else if (is_mt7925(&dev->mt76)) {
- 		mt7925_dma_prefetch_setup(dev);
+ 		mt76_wr(dev, MT_WFDMA0_RST_DTX_PTR, ~0);
+ 		mt76_wr(dev, MT_WFDMA0_RST_DRX_PTR, ~0);
+ 	}

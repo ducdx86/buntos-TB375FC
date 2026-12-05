@@ -18,10 +18,10 @@ Add the pin controller and GPIO driver for the MediaTek MT6897 (Dimensity
 
 ---
 diff --git a/drivers/pinctrl/mediatek/Kconfig b/drivers/pinctrl/mediatek/Kconfig
-index 97980cc28..618f340d6 100644
+index 30ef3dc5d..d448cbb50 100644
 --- a/drivers/pinctrl/mediatek/Kconfig
 +++ b/drivers/pinctrl/mediatek/Kconfig
-@@ -186,6 +186,16 @@ config PINCTRL_MT6893
+@@ -196,6 +196,16 @@ config PINCTRL_MT6893
  	  Say yes here to support pin controller and gpio driver
  	  on the MediaTek Dimensity 1200 MT6893 Smartphone SoC.
  
@@ -36,14 +36,14 @@ index 97980cc28..618f340d6 100644
 +	  on the MediaTek Dimensity 8300 MT6897 SoC.
 +
  config PINCTRL_MT7622
- 	bool "MediaTek MT7622 pin control"
+ 	tristate "MediaTek MT7622 pin control"
  	depends on OF
 diff --git a/drivers/pinctrl/mediatek/Makefile b/drivers/pinctrl/mediatek/Makefile
-index 6dc17b0c2..773dff11d 100644
+index 6ee3833dc..5a6dd3f00 100644
 --- a/drivers/pinctrl/mediatek/Makefile
 +++ b/drivers/pinctrl/mediatek/Makefile
-@@ -24,6 +24,7 @@ obj-$(CONFIG_PINCTRL_MT6795)		+= pinctrl-mt6795.o
- obj-$(CONFIG_PINCTRL_MT6797)		+= pinctrl-mt6797.o
+@@ -25,6 +25,7 @@ obj-$(CONFIG_PINCTRL_MT6797)		+= pinctrl-mt6797.o
+ obj-$(CONFIG_PINCTRL_MT6858)		+= pinctrl-mt6858.o
  obj-$(CONFIG_PINCTRL_MT6878)		+= pinctrl-mt6878.o
  obj-$(CONFIG_PINCTRL_MT6893)		+= pinctrl-mt6893.o
 +obj-$(CONFIG_PINCTRL_MT6897)		+= pinctrl-mt6897.o

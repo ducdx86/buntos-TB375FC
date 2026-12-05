@@ -15,7 +15,7 @@ has a value in range, instead of relying on the order of things at boot.
  3 files changed, 23 insertions(+)
 
 diff --git a/Documentation/devicetree/bindings/sound/awinic,aw88395.yaml b/Documentation/devicetree/bindings/sound/awinic,aw88395.yaml
-index 8729868..6e75a32 100644
+index 872986821..6e75a3214 100644
 --- a/Documentation/devicetree/bindings/sound/awinic,aw88395.yaml
 +++ b/Documentation/devicetree/bindings/sound/awinic,aw88395.yaml
 @@ -47,6 +47,13 @@ properties:
@@ -33,10 +33,10 @@ index 8729868..6e75a32 100644
      description:
        It is used to distinguish multiple PA devices, so that different
 diff --git a/sound/soc/codecs/aw88395/aw88395_device.c b/sound/soc/codecs/aw88395/aw88395_device.c
-index 51d3659..0fd8955 100644
+index 28165c950..24df41bf8 100644
 --- a/sound/soc/codecs/aw88395/aw88395_device.c
 +++ b/sound/soc/codecs/aw88395/aw88395_device.c
-@@ -11,6 +11,7 @@
+@@ -12,6 +12,7 @@
  #include <linux/crc32.h>
  #include <linux/i2c.h>
  #include <linux/minmax.h>
@@ -44,7 +44,7 @@ index 51d3659..0fd8955 100644
  #include <linux/regmap.h>
  #include <linux/unaligned.h>
  #include "aw88395_data_type.h"
-@@ -258,6 +259,12 @@ static int aw_dev_dsp_fw_check(struct aw_device *aw_dev)
+@@ -257,6 +258,12 @@ static int aw_dev_dsp_fw_check(struct aw_device *aw_dev)
  	return 0;
  }
  
@@ -57,7 +57,7 @@ index 51d3659..0fd8955 100644
  static int aw_dev_set_volume(struct aw_device *aw_dev, unsigned int value)
  {
  	struct aw_volume_desc *vol_desc = &aw_dev->volume_desc;
-@@ -265,6 +272,10 @@ static int aw_dev_set_volume(struct aw_device *aw_dev, unsigned int value)
+@@ -264,6 +271,10 @@ static int aw_dev_set_volume(struct aw_device *aw_dev, unsigned int value)
  	u16 real_value, volume;
  	int ret;
  
@@ -68,7 +68,7 @@ index 51d3659..0fd8955 100644
  	volume = min((value + vol_desc->init_volume), (unsigned int)AW88395_MUTE_VOL);
  	real_value = db_to_reg_val(volume);
  
-@@ -1867,6 +1878,8 @@ int aw88395_init(struct aw_device **aw_dev, struct i2c_client *i2c, struct regma
+@@ -1855,6 +1866,8 @@ int aw88395_init(struct aw_device **aw_dev, struct i2c_client *i2c, struct regma
  
  	(*aw_dev)->i2c = i2c;
  	(*aw_dev)->dev = &i2c->dev;
@@ -78,7 +78,7 @@ index 51d3659..0fd8955 100644
  	mutex_init(&(*aw_dev)->dsp_lock);
  
 diff --git a/sound/soc/codecs/aw88395/aw88395_device.h b/sound/soc/codecs/aw88395/aw88395_device.h
-index 5f2fa48..9148572 100644
+index 5f2fa48ab..91485725f 100644
 --- a/sound/soc/codecs/aw88395/aw88395_device.h
 +++ b/sound/soc/codecs/aw88395/aw88395_device.h
 @@ -25,6 +25,8 @@

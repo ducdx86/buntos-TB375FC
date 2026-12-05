@@ -70,7 +70,7 @@ parameters back itself when starting or stopping the boost failed half way.
  1 file changed, 991 insertions(+), 15 deletions(-)
 
 diff --git a/drivers/power/supply/mt6375-charger.c b/drivers/power/supply/mt6375-charger.c
-index 8b2aa0b..2fed29f 100644
+index 8b2aa0b05..2fed29fc2 100644
 --- a/drivers/power/supply/mt6375-charger.c
 +++ b/drivers/power/supply/mt6375-charger.c
 @@ -1,14 +1,23 @@
@@ -257,7 +257,7 @@ index 8b2aa0b..2fed29f 100644
  };
  
  /* The chip wants these set differently for the boost than for charging */
-@@ -181,9 +296,8 @@ close:
+@@ -181,9 +296,8 @@ static int mt6375_chg_set_boost_params(struct mt6375_chg *chg, bool boost)
  	return ret;
  }
  

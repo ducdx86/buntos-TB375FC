@@ -54,7 +54,7 @@ Link: https://lore.kernel.org/r/CAK7fi1Y62YhoQvsU++_u=Z5Y3d6KC1_C4bWr6R8QZmDgyVV
  3 files changed, 1206 insertions(+)
 
 diff --git a/drivers/input/touchscreen/Kconfig b/drivers/input/touchscreen/Kconfig
-index 9b9ae8a..aebf2b5 100644
+index 9b9ae8ac3..aebf2b581 100644
 --- a/drivers/input/touchscreen/Kconfig
 +++ b/drivers/input/touchscreen/Kconfig
 @@ -701,6 +701,21 @@ config TOUCHSCREEN_NOVATEK_NVT_TS
@@ -80,7 +80,7 @@ index 9b9ae8a..aebf2b5 100644
  	tristate "Imagis touchscreen support"
  	depends on I2C
 diff --git a/drivers/input/touchscreen/Makefile b/drivers/input/touchscreen/Makefile
-index bfd9de8..e571a2c 100644
+index bfd9de833..e571a2c57 100644
 --- a/drivers/input/touchscreen/Makefile
 +++ b/drivers/input/touchscreen/Makefile
 @@ -69,6 +69,7 @@ obj-$(CONFIG_TOUCHSCREEN_MMS114)	+= mms114.o
@@ -93,7 +93,7 @@ index bfd9de8..e571a2c 100644
  obj-$(CONFIG_TOUCHSCREEN_IPAQ_MICRO)	+= ipaq-micro-ts.o
 diff --git a/drivers/input/touchscreen/novatek-nvt-spi.c b/drivers/input/touchscreen/novatek-nvt-spi.c
 new file mode 100644
-index 0000000..d2d2ea7
+index 000000000..d2d2ea704
 --- /dev/null
 +++ b/drivers/input/touchscreen/novatek-nvt-spi.c
 @@ -0,0 +1,1190 @@

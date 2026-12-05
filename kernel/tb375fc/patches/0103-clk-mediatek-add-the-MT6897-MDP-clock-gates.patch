@@ -17,7 +17,7 @@ the blocks cannot use runtime PM and their gates have no status read.
  3 files changed, 178 insertions(+)
 
 diff --git a/drivers/clk/mediatek/Kconfig b/drivers/clk/mediatek/Kconfig
-index f538cdd24..932229bb6 100644
+index 6de88a28a..4cd344877 100644
 --- a/drivers/clk/mediatek/Kconfig
 +++ b/drivers/clk/mediatek/Kconfig
 @@ -395,6 +395,16 @@ config COMMON_CLK_MT6897_IMP_IIC_WRAP
@@ -38,7 +38,7 @@ index f538cdd24..932229bb6 100644
  	tristate "Clock driver for MediaTek MT6897 mmsys"
  	depends on COMMON_CLK_MT6897
 diff --git a/drivers/clk/mediatek/Makefile b/drivers/clk/mediatek/Makefile
-index 1f4c9a1d3..8fbafab15 100644
+index 899f03464..2b815d1fe 100644
 --- a/drivers/clk/mediatek/Makefile
 +++ b/drivers/clk/mediatek/Makefile
 @@ -37,6 +37,7 @@ obj-$(CONFIG_COMMON_CLK_MT6797_VENCSYS) += clk-mt6797-venc.o

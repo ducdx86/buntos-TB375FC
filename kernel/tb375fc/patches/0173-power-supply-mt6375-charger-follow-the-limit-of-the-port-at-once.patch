@@ -19,7 +19,7 @@ contract.
  1 file changed, 36 insertions(+)
 
 diff --git a/drivers/power/supply/mt6375-charger.c b/drivers/power/supply/mt6375-charger.c
-index 31e36fb..0d2c6f4 100644
+index 31e36fbcd..0d2c6f490 100644
 --- a/drivers/power/supply/mt6375-charger.c
 +++ b/drivers/power/supply/mt6375-charger.c
 @@ -237,6 +237,7 @@ struct mt6375_chg {

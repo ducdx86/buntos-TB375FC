@@ -13,9 +13,10 @@ Fixes: 3c36965df808 ("regulator: Add support for MediaTek MT6363 SPMI PMIC Regul
  1 file changed, 1 insertion(+), 2 deletions(-)
 
 diff --git a/drivers/regulator/mt6363-regulator.c b/drivers/regulator/mt6363-regulator.c
+index e6c4bd851..198db0c3e 100644
 --- a/drivers/regulator/mt6363-regulator.c
 +++ b/drivers/regulator/mt6363-regulator.c
-@@ -542,8 +542,7 @@
+@@ -542,8 +542,7 @@ static irqreturn_t mt6363_oc_isr(int irq, void *data)
  
  	disable_irq_nosync(info->virq);
  

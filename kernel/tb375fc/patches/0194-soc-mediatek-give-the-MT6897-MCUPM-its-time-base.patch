@@ -17,9 +17,10 @@ in the vendor kernel. The vendor driver refreshes it around system sleep for
 MCUPM's logs, which nothing here reads.
 ---
 diff --git a/drivers/soc/mediatek/Kconfig b/drivers/soc/mediatek/Kconfig
+index 488471ce7..ee64834b5 100644
 --- a/drivers/soc/mediatek/Kconfig
 +++ b/drivers/soc/mediatek/Kconfig
-@@ -74,6 +74,15 @@
+@@ -74,6 +74,15 @@ config MTK_REGULATOR_COUPLER
  	default ARCH_MEDIATEK
  	depends on REGULATOR
  
@@ -36,9 +37,10 @@ diff --git a/drivers/soc/mediatek/Kconfig b/drivers/soc/mediatek/Kconfig
  	tristate "MediaTek MMSYS Support"
  	default ARCH_MEDIATEK
 diff --git a/drivers/soc/mediatek/Makefile b/drivers/soc/mediatek/Makefile
+index 6f38c34b4..31c625860 100644
 --- a/drivers/soc/mediatek/Makefile
 +++ b/drivers/soc/mediatek/Makefile
-@@ -6,6 +6,7 @@
+@@ -6,6 +6,7 @@ obj-$(CONFIG_MTK_DVFSRC) += mtk-dvfsrc.o
  obj-$(CONFIG_MTK_INFRACFG) += mtk-infracfg.o
  obj-$(CONFIG_MTK_PMIC_WRAP) += mtk-pmic-wrap.o
  obj-$(CONFIG_MTK_REGULATOR_COUPLER) += mtk-regulator-coupler.o
@@ -48,6 +50,7 @@ diff --git a/drivers/soc/mediatek/Makefile b/drivers/soc/mediatek/Makefile
  obj-$(CONFIG_MTK_SVS) += mtk-svs.o
 diff --git a/drivers/soc/mediatek/mtk-mcupm.c b/drivers/soc/mediatek/mtk-mcupm.c
 new file mode 100644
+index 000000000..1eeb753e9
 --- /dev/null
 +++ b/drivers/soc/mediatek/mtk-mcupm.c
 @@ -0,0 +1,70 @@

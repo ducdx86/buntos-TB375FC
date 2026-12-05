@@ -15,7 +15,7 @@ the driver should be built in when those domains are in the device tree.
 The other raw, YUV, MRAW and IPE camera blocks are left out.
 ---
 diff --git a/drivers/clk/mediatek/Kconfig b/drivers/clk/mediatek/Kconfig
-index 16a826017..03abdea64 100644
+index e64f0eb1a..e4902d405 100644
 --- a/drivers/clk/mediatek/Kconfig
 +++ b/drivers/clk/mediatek/Kconfig
 @@ -385,6 +385,16 @@ config COMMON_CLK_MT6897
@@ -36,7 +36,7 @@ index 16a826017..03abdea64 100644
  	tristate "Clock driver for MediaTek MT6897 imp_iic_wrap"
  	depends on COMMON_CLK_MT6897
 diff --git a/drivers/clk/mediatek/Makefile b/drivers/clk/mediatek/Makefile
-index 02225361b..827a5a6d2 100644
+index c621052dd..faaabf8cc 100644
 --- a/drivers/clk/mediatek/Makefile
 +++ b/drivers/clk/mediatek/Makefile
 @@ -36,6 +36,7 @@ obj-$(CONFIG_COMMON_CLK_MT6797_VDECSYS) += clk-mt6797-vdec.o

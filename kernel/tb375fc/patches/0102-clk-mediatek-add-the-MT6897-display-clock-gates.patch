@@ -24,7 +24,7 @@ compatible for now. They move to mtk-mmsys with the display pipeline.
  3 files changed, 406 insertions(+)
 
 diff --git a/drivers/clk/mediatek/Kconfig b/drivers/clk/mediatek/Kconfig
-index 82fb6380c..f538cdd24 100644
+index 489b92683..6de88a28a 100644
 --- a/drivers/clk/mediatek/Kconfig
 +++ b/drivers/clk/mediatek/Kconfig
 @@ -395,6 +395,16 @@ config COMMON_CLK_MT6897_IMP_IIC_WRAP
@@ -45,7 +45,7 @@ index 82fb6380c..f538cdd24 100644
  	tristate "Clock driver for MediaTek MT6897 ufssys"
  	depends on COMMON_CLK_MT6897
 diff --git a/drivers/clk/mediatek/Makefile b/drivers/clk/mediatek/Makefile
-index a978375a7..1f4c9a1d3 100644
+index 6153e2217..899f03464 100644
 --- a/drivers/clk/mediatek/Makefile
 +++ b/drivers/clk/mediatek/Makefile
 @@ -37,6 +37,7 @@ obj-$(CONFIG_COMMON_CLK_MT6797_VENCSYS) += clk-mt6797-venc.o

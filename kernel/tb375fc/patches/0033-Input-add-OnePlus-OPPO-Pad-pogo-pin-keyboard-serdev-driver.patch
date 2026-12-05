@@ -95,10 +95,10 @@ Signed-off-by: Yibo Wang <wyibo6109@gmail.com>
  4 files changed, 1411 insertions(+)
 
 diff --git a/MAINTAINERS b/MAINTAINERS
-index cb3b635..22f97b2 100644
+index 75e029bf2..1e0bde5db 100644
 --- a/MAINTAINERS
 +++ b/MAINTAINERS
-@@ -20168,6 +20168,7 @@ M:	Yibo Wang <wyibo6109@gmail.com>
+@@ -20397,6 +20397,7 @@ M:	Yibo Wang <wyibo6109@gmail.com>
  L:	linux-input@vger.kernel.org
  S:	Maintained
  F:	Documentation/devicetree/bindings/input/oneplus,pogo-keyboard.yaml
@@ -107,10 +107,10 @@ index cb3b635..22f97b2 100644
  ONEXPLAYER HID DRIVER
  M:	Derek J. Clark <derekjohn.clark@gmail.com>
 diff --git a/drivers/input/keyboard/Kconfig b/drivers/input/keyboard/Kconfig
-index 9d1019b..011b924 100644
+index 4fec85210..90ff691d5 100644
 --- a/drivers/input/keyboard/Kconfig
 +++ b/drivers/input/keyboard/Kconfig
-@@ -806,4 +806,17 @@ config KEYBOARD_CYPRESS_SF
+@@ -768,4 +768,17 @@ config KEYBOARD_CYPRESS_SF
  	  To compile this driver as a module, choose M here: the
  	  module will be called cypress-sf.
  
@@ -129,7 +129,7 @@ index 9d1019b..011b924 100644
 +
  endif
 diff --git a/drivers/input/keyboard/Makefile b/drivers/input/keyboard/Makefile
-index 60bb7ba..3554c50 100644
+index 60bb7baf8..3554c5011 100644
 --- a/drivers/input/keyboard/Makefile
 +++ b/drivers/input/keyboard/Makefile
 @@ -50,6 +50,7 @@ obj-$(CONFIG_KEYBOARD_NEWTON)		+= newtonkbd.o
@@ -142,7 +142,7 @@ index 60bb7ba..3554c50 100644
  obj-$(CONFIG_KEYBOARD_PMIC8XXX)		+= pmic8xxx-keypad.o
 diff --git a/drivers/input/keyboard/oneplus-pogo-kbd.c b/drivers/input/keyboard/oneplus-pogo-kbd.c
 new file mode 100644
-index 0000000..1b286cc
+index 000000000..1b286cc49
 --- /dev/null
 +++ b/drivers/input/keyboard/oneplus-pogo-kbd.c
 @@ -0,0 +1,1396 @@

@@ -40,7 +40,7 @@ driver has seen real use.
  4 files changed, 698 insertions(+)
 
 diff --git a/drivers/soc/mediatek/Kconfig b/drivers/soc/mediatek/Kconfig
-index d729397..488471c 100644
+index d7293977f..488471ce7 100644
 --- a/drivers/soc/mediatek/Kconfig
 +++ b/drivers/soc/mediatek/Kconfig
 @@ -17,6 +17,20 @@ config MTK_CMDQ
@@ -65,7 +65,7 @@ index d729397..488471c 100644
  	tristate "Mediatek Device APC Support"
  	help
 diff --git a/drivers/soc/mediatek/Makefile b/drivers/soc/mediatek/Makefile
-index 0665573..6f38c34 100644
+index 0665573e3..6f38c34b4 100644
 --- a/drivers/soc/mediatek/Makefile
 +++ b/drivers/soc/mediatek/Makefile
 @@ -1,5 +1,6 @@
@@ -77,7 +77,7 @@ index 0665573..6f38c34 100644
  obj-$(CONFIG_MTK_INFRACFG) += mtk-infracfg.o
 diff --git a/drivers/soc/mediatek/mtk-connsys.c b/drivers/soc/mediatek/mtk-connsys.c
 new file mode 100644
-index 0000000..6f536c4
+index 000000000..6f536c4ae
 --- /dev/null
 +++ b/drivers/soc/mediatek/mtk-connsys.c
 @@ -0,0 +1,655 @@
@@ -738,7 +738,7 @@ index 0000000..6f536c4
 +MODULE_LICENSE("GPL");
 diff --git a/include/linux/soc/mediatek/mtk-connsys.h b/include/linux/soc/mediatek/mtk-connsys.h
 new file mode 100644
-index 0000000..a302e7a
+index 000000000..a302e7a69
 --- /dev/null
 +++ b/include/linux/soc/mediatek/mtk-connsys.h
 @@ -0,0 +1,28 @@

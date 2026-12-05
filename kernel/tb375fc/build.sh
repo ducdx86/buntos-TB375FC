@@ -30,7 +30,7 @@ set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 repo=$(cd "$here/../.." && pwd)
-version=7.2.12
+version=7.3.7
 url="https://cdn.kernel.org/pub/linux/kernel/v${version%%.*}.x"
 build_root="${BUNTOS_BUILD_DIR:-$HOME/buntos-build}/tb375fc"
 src="$build_root/src"

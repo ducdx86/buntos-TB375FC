@@ -8,9 +8,10 @@ time. Let hif_ops carry what such a variant takes instead.
 The others leave these NULL and take the same path as before.
 ---
 diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/mac.c b/drivers/net/wireless/mediatek/mt76/mt7921/mac.c
+index 52c0f833e..4b1fd6db0 100644
 --- a/drivers/net/wireless/mediatek/mt76/mt7921/mac.c
 +++ b/drivers/net/wireless/mediatek/mt76/mt7921/mac.c
-@@ -641,9 +641,12 @@
+@@ -641,9 +641,12 @@ mt7921_vif_connect_iter(void *priv, u8 *mac,
  	if (vif->type == NL80211_IFTYPE_STATION)
  		ieee80211_disconnect(vif, true);
  
@@ -27,9 +28,10 @@ diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/mac.c b/drivers/net/wirel
  
  	if (vif->type == NL80211_IFTYPE_AP) {
 diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/main.c b/drivers/net/wireless/mediatek/mt76/mt7921/main.c
+index 09574d441..b2ccebf4b 100644
 --- a/drivers/net/wireless/mediatek/mt76/mt7921/main.c
 +++ b/drivers/net/wireless/mediatek/mt76/mt7921/main.c
-@@ -320,9 +320,12 @@
+@@ -320,9 +320,12 @@ mt7921_add_interface(struct ieee80211_hw *hw, struct ieee80211_vif *vif)
  	mvif->bss_conf.mt76.band_idx = 0;
  	mvif->bss_conf.mt76.wmm_idx = mvif->bss_conf.mt76.idx % MT76_CONNAC_MAX_WMM_SETS;
  
@@ -45,7 +47,7 @@ diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/main.c b/drivers/net/wire
  	if (ret)
  		goto out;
  
-@@ -559,6 +562,13 @@
+@@ -559,6 +562,13 @@ static int mt7921_set_key(struct ieee80211_hw *hw, enum set_key_cmd cmd,
  			goto out;
  	}
  
@@ -59,7 +61,7 @@ diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/main.c b/drivers/net/wire
  	mt76_wcid_key_setup(&dev->mt76, wcid, key);
  	err = mt76_connac_mcu_add_key(&dev->mt76, vif, &msta->deflink.bip,
  				      key, MCU_UNI_CMD(STA_REC_UPDATE),
-@@ -870,9 +880,14 @@
+@@ -874,9 +884,14 @@ int mt7921_mac_sta_event(struct mt76_dev *mdev, struct ieee80211_vif *vif,
  
  	mt792x_mutex_acquire(dev);
  
@@ -77,9 +79,9 @@ diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/main.c b/drivers/net/wire
  
  	ewma_avg_signal_init(&msta->deflink.avg_ack_signal);
  
-@@ -907,7 +922,9 @@
- 
+@@ -912,7 +927,9 @@ void mt7921_mac_sta_remove(struct mt76_dev *mdev, struct ieee80211_vif *vif,
  		mvif->wep_sta = NULL;
+ 		mvif->roc_join_held = false;
  		ewma_rssi_init(&mvif->bss_conf.rssi);
 -		if (!sta->tdls)
 +		if (!sta->tdls && dev->hif_ops->add_bss)
@@ -89,9 +91,10 @@ diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/main.c b/drivers/net/wire
  						    &mvif->sta.deflink.wcid, false,
  						    mvif->bss_conf.mt76.ctx);
 diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/mcu.c b/drivers/net/wireless/mediatek/mt76/mt7921/mcu.c
+index 44ae5983e..649ccb39d 100644
 --- a/drivers/net/wireless/mediatek/mt76/mt7921/mcu.c
 +++ b/drivers/net/wireless/mediatek/mt76/mt7921/mcu.c
-@@ -839,6 +839,10 @@
+@@ -842,6 +842,10 @@ int mt7921_mcu_set_roc(struct mt792x_phy *phy, struct mt792x_vif *vif,
  		},
  	};
  
@@ -102,30 +105,31 @@ diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/mcu.c b/drivers/net/wirel
  	if (chan->hw_value < center_ch)
  		req.roc.sco = 1; /* SCA */
  	else if (chan->hw_value > center_ch)
-@@ -885,6 +889,9 @@
- 			.dbdcband = 0xff, /* auto*/
+@@ -889,6 +893,9 @@ int mt7921_mcu_abort_roc(struct mt792x_phy *phy, struct mt792x_vif *vif,
  		},
  	};
-+
+ 
 +	if (dev->hif_ops->abort_roc)
 +		return dev->hif_ops->abort_roc(phy, vif, token_id);
- 
++
  	return mt76_mcu_send_msg(&dev->mt76, MCU_UNI_CMD(ROC),
  				 &req, sizeof(req), false);
-@@ -1095,6 +1102,9 @@
- 		.rcpi = to_rcpi(rssi),
+ }
+@@ -1099,6 +1106,9 @@ int mt7921_mcu_sta_update(struct mt792x_dev *dev, struct ieee80211_sta *sta,
  	};
  	struct mt792x_sta *msta;
-+
+ 
 +	if (dev->hif_ops->sta_update)
 +		return dev->hif_ops->sta_update(dev, sta, vif, enable, state);
- 
++
  	msta = sta ? (struct mt792x_sta *)sta->drv_priv : NULL;
  	info.wcid = msta ? &msta->deflink.wcid : &mvif->sta.deflink.wcid;
+ 	info.newly = msta ? state != MT76_STA_INFO_STATE_ASSOC : true;
 diff --git a/drivers/net/wireless/mediatek/mt76/mt792x.h b/drivers/net/wireless/mediatek/mt76/mt792x.h
+index a983b893e..a3692efd2 100644
 --- a/drivers/net/wireless/mediatek/mt76/mt792x.h
 +++ b/drivers/net/wireless/mediatek/mt76/mt792x.h
-@@ -275,6 +275,22 @@
+@@ -289,6 +289,22 @@ struct mt792x_hif_ops {
  	void (*dma_prefetch)(struct mt792x_dev *dev);
  	int (*load_firmware)(struct mt792x_dev *dev);
  	int (*set_eeprom)(struct mt792x_dev *dev);
@@ -147,11 +151,12 @@ diff --git a/drivers/net/wireless/mediatek/mt76/mt792x.h b/drivers/net/wireless/
 +			 u8 token_id);
  };
  
- struct mt792x_dev {
+ struct mt792x_pcie_reg {
 diff --git a/drivers/net/wireless/mediatek/mt76/mt792x_core.c b/drivers/net/wireless/mediatek/mt76/mt792x_core.c
+index 3ce6c6cea..7e76f66e5 100644
 --- a/drivers/net/wireless/mediatek/mt76/mt792x_core.c
 +++ b/drivers/net/wireless/mediatek/mt76/mt792x_core.c
-@@ -174,8 +174,11 @@
+@@ -263,8 +263,11 @@ void mt792x_mac_link_bss_remove(struct mt792x_dev *dev,
  	link_conf = mt792x_vif_to_bss_conf(vif, mconf->link_id);
  
  	mt76_connac_free_pending_tx_skbs(&dev->pm, &mlink->wcid);

@@ -25,7 +25,7 @@ UPower went to fully-charged within 30 seconds.
  1 file changed, 35 insertions(+)
 
 diff --git a/drivers/power/supply/mm8013.c b/drivers/power/supply/mm8013.c
-index 7c50696..8eb8239 100644
+index f9a6f7044..02d184548 100644
 --- a/drivers/power/supply/mm8013.c
 +++ b/drivers/power/supply/mm8013.c
 @@ -50,6 +50,12 @@

@@ -126,10 +126,10 @@ index 000000000..c8c4d62b4
 +
 +...
 diff --git a/Documentation/devicetree/bindings/vendor-prefixes.yaml b/Documentation/devicetree/bindings/vendor-prefixes.yaml
-index d5df85660..3ca1c4b5f 100644
+index 1dbe6d149..39f9db235 100644
 --- a/Documentation/devicetree/bindings/vendor-prefixes.yaml
 +++ b/Documentation/devicetree/bindings/vendor-prefixes.yaml
-@@ -1549,6 +1549,8 @@ patternProperties:
+@@ -1595,6 +1595,8 @@ patternProperties:
      description: SmartLabs LLC
    "^smartrg,.*":
      description: SmartRG, Inc.

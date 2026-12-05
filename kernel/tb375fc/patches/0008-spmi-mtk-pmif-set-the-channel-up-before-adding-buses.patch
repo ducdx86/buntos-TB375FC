@@ -18,7 +18,7 @@ Set the channel up before probing the buses.
 Fixes: 078117963b2c ("spmi: mtk-pmif: Add multi-bus support for SPMI 2.0")
 ---
 diff --git a/drivers/spmi/spmi-mtk-pmif.c b/drivers/spmi/spmi-mtk-pmif.c
-index ef3cf4e..c605643 100644
+index ef3cf4e04..c605643c2 100644
 --- a/drivers/spmi/spmi-mtk-pmif.c
 +++ b/drivers/spmi/spmi-mtk-pmif.c
 @@ -811,6 +811,17 @@ static int mtk_spmi_probe(struct platform_device *pdev)

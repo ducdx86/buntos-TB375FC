@@ -68,10 +68,10 @@ those are here yet.
  2 files changed, 592 insertions(+), 79 deletions(-)
 
 diff --git a/drivers/input/keyboard/Kconfig b/drivers/input/keyboard/Kconfig
-index 011b924..ae7328f 100644
+index 90ff691d5..417845927 100644
 --- a/drivers/input/keyboard/Kconfig
 +++ b/drivers/input/keyboard/Kconfig
-@@ -807,14 +807,15 @@ config KEYBOARD_CYPRESS_SF
+@@ -769,14 +769,15 @@ config KEYBOARD_CYPRESS_SF
  	  module will be called cypress-sf.
  
  config KEYBOARD_ONEPLUS_POGO
@@ -91,7 +91,7 @@ index 011b924..ae7328f 100644
  	  To compile this driver as a module, choose M here: the
  	  module will be called oneplus-pogo-kbd.
 diff --git a/drivers/input/keyboard/oneplus-pogo-kbd.c b/drivers/input/keyboard/oneplus-pogo-kbd.c
-index 1b286cc..9c5d234 100644
+index 1b286cc49..9c5d234fa 100644
 --- a/drivers/input/keyboard/oneplus-pogo-kbd.c
 +++ b/drivers/input/keyboard/oneplus-pogo-kbd.c
 @@ -1,6 +1,6 @@

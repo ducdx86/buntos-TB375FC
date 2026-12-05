@@ -34,7 +34,7 @@ nothing there. After this VIN4, VIN5 and VIN6 read as 21.6 C, 23.6 C and
  1 file changed, 12 insertions(+), 11 deletions(-)
 
 diff --git a/drivers/iio/adc/mt6359-auxadc.c b/drivers/iio/adc/mt6359-auxadc.c
-index 88b0e26309e5d30d34fb54937f2dfdbdbc34999f..f45abe03a73c52d90ed076f1e917ccad4d6c5bb0 100644
+index 88b0e2630..f45abe03a 100644
 --- a/drivers/iio/adc/mt6359-auxadc.c
 +++ b/drivers/iio/adc/mt6359-auxadc.c
 @@ -353,20 +353,20 @@ static const struct iio_chan_spec mt6363_auxadc_channels[] = {

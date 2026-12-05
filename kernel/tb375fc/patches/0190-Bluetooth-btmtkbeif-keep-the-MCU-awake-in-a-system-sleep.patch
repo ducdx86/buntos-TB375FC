@@ -16,6 +16,7 @@ the system sleeps. Nothing else used firmware own.
  1 file changed, 1 insertions(+), 86 deletions(-)
 
 diff --git a/drivers/bluetooth/btmtkbeif.c b/drivers/bluetooth/btmtkbeif.c
+index 4f30bcba3..8c21ffd57 100644
 --- a/drivers/bluetooth/btmtkbeif.c
 +++ b/drivers/bluetooth/btmtkbeif.c
 @@ -27,7 +27,6 @@
@@ -38,15 +39,15 @@ diff --git a/drivers/bluetooth/btmtkbeif.c b/drivers/bluetooth/btmtkbeif.c
  
  	/* Closed, with the function off and the MCU running. See close. */
  	bool parked;
-@@ -894,43 +892,10 @@ static int btmtkbeif_driver_own(struct btmtkbeif_dev *
+@@ -894,39 +892,6 @@ static int btmtkbeif_driver_own(struct btmtkbeif_dev *bdev)
  	}
  
  	writel(CONN_CSR_BGF_IRQ_FW_OWN, bdev->conn + CONN_CSR_BGF_IRQ_STAT);
 -	bdev->fw_owned = false;
- 
- 	return 0;
- }
- 
+-
+-	return 0;
+-}
+-
 -/*
 - * Give the MCU back to its firmware. The owner bit follows the write, not the
 - * firmware, so what counts is the interrupt status, masked or not.
@@ -75,13 +76,9 @@ diff --git a/drivers/bluetooth/btmtkbeif.c b/drivers/bluetooth/btmtkbeif.c
 -
 -	writel(CONN_CSR_BGF_IRQ_FW_OWN, bdev->conn + CONN_CSR_BGF_IRQ_STAT2);
 -	bdev->fw_owned = true;
--
--	return 0;
--}
--
- /* The firmware writes where its release string is. It is not read outside the window. */
- static void btmtkbeif_log_fw_version(struct btmtkbeif_dev *bdev)
- {
+ 
+ 	return 0;
+ }
 @@ -979,7 +944,6 @@ static int btmtkbeif_open(struct hci_dev *hdev)
  
  	clear_bit(BTMTKBEIF_DEAD, &bdev->flags);
@@ -90,7 +87,7 @@ diff --git a/drivers/bluetooth/btmtkbeif.c b/drivers/bluetooth/btmtkbeif.c
  
  	/*
  	 * The stock driver has the ring in place from when it loads, so the MCU
-@@ -1328,15 +1292,6 @@ static int btmtkbeif_tx(struct btmtkbeif_dev *bdev, co
+@@ -1328,15 +1292,6 @@ static int btmtkbeif_tx(struct btmtkbeif_dev *bdev, const void *data, u32 len)
  	    test_bit(BTMTKBEIF_DEAD, &bdev->flags))
  		return -EIO;
  
@@ -106,7 +103,7 @@ diff --git a/drivers/bluetooth/btmtkbeif.c b/drivers/bluetooth/btmtkbeif.c
  	err = btmtkbeif_ring_write(bdev, data, len);
  	if (err == -ETIMEDOUT) {
  		btmtkbeif_dump(bdev);
-@@ -1394,45 +1349,6 @@ static void btmtkbeif_cmd_timeout(struct hci_dev *hdev
+@@ -1394,45 +1349,6 @@ static void btmtkbeif_cmd_timeout(struct hci_dev *hdev)
  	btmtkbeif_fatal(bdev, "BGF: a command timed out");
  }
  

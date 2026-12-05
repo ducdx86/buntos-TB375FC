@@ -14,10 +14,10 @@ board without the property keeps the old file name.
  1 file changed, 37 insertions(+), 4 deletions(-)
 
 diff --git a/sound/soc/codecs/aw88395/aw88395.c b/sound/soc/codecs/aw88395/aw88395.c
-index ee0e8bd..3a201cf 100644
+index 5f7fc7505..41014783e 100644
 --- a/sound/soc/codecs/aw88395/aw88395.c
 +++ b/sound/soc/codecs/aw88395/aw88395.c
-@@ -11,6 +11,7 @@
+@@ -12,6 +12,7 @@
  #include <linux/gpio/consumer.h>
  #include <linux/i2c.h>
  #include <linux/firmware.h>
@@ -25,7 +25,7 @@ index ee0e8bd..3a201cf 100644
  #include <linux/regmap.h>
  #include <sound/soc.h>
  #include "aw88395.h"
-@@ -459,22 +460,54 @@ static void aw88395_hw_reset(struct aw88395 *aw88395)
+@@ -456,22 +457,54 @@ static void aw88395_hw_reset(struct aw88395 *aw88395)
  	}
  }
  
@@ -58,7 +58,7 @@ index ee0e8bd..3a201cf 100644
 +
  static int aw88395_request_firmware_file(struct aw88395 *aw88395)
  {
- 	const struct firmware *cont = NULL;
+ 	const struct firmware *cont __free(firmware) = NULL;
  	struct aw_container *aw_cfg;
 +	const char *fw_name;
  	int ret;
@@ -82,8 +82,8 @@ index ee0e8bd..3a201cf 100644
 +			fw_name, cont ? cont->size : 0);
  
  	aw_cfg = devm_kzalloc(aw88395->aw_pa->dev, struct_size(aw_cfg, data, cont->size), GFP_KERNEL);
- 	if (!aw_cfg) {
-@@ -489,7 +522,7 @@ static int aw88395_request_firmware_file(struct aw88395 *aw88395)
+ 	if (!aw_cfg)
+@@ -484,7 +517,7 @@ static int aw88395_request_firmware_file(struct aw88395 *aw88395)
  
  	ret = aw88395_dev_load_acf_check(aw88395->aw_pa, aw88395->aw_cfg);
  	if (ret < 0) {

@@ -1,18 +1,8 @@
-From: Antonio Lamb <antoniolamb@users.noreply.github.com>
-Subject: [PATCH] drm/panel: novatek-nt36532: prefer 120 Hz on the TB375FC
-
-The Novatek active pen on the TB375FC only reports at 120 Hz. At the
-driver's preferred 144 Hz the controller emits the stylus detect event but
-never fills the stylus record, so the pen is silent.
-
-120 Hz still supports finger touch and palm rejection. 144 Hz remains
-selectable; put 120 Hz first so it is the default for the pen.
-
-Signed-off-by: Antonio Lamb <antoniolamb@users.noreply.github.com>
----
+diff --git a/drivers/gpu/drm/panel/panel-novatek-nt36532.c b/drivers/gpu/drm/panel/panel-novatek-nt36532.c
+index f875cbcc0..3cb832c19 100644
 --- a/drivers/gpu/drm/panel/panel-novatek-nt36532.c
 +++ b/drivers/gpu/drm/panel/panel-novatek-nt36532.c
-@@ -595,16 +595,19 @@
+@@ -595,16 +595,19 @@ static int tb375fc_off_sequence(struct nt36532 *ctx)
   * Each link carries half of the active area and its own porches, and the DSI
   * hosts of bonded links split the timings of the mode between them. Hence the
   * doubled horizontal porches.
@@ -37,7 +27,7 @@ Signed-off-by: Antonio Lamb <antoniolamb@users.noreply.github.com>
  			.vdisplay = 1840,
  			.vsync_start = 1840 + 26,
  			.vsync_end = 1840 + 26 + 2,
-@@ -612,16 +615,16 @@
+@@ -612,16 +615,16 @@ static const struct panel_mode tb375fc_modes[] = {
  			.width_mm = 273,
  			.height_mm = 171,
  		},
@@ -60,7 +50,7 @@ Signed-off-by: Antonio Lamb <antoniolamb@users.noreply.github.com>
  			.vdisplay = 1840,
  			.vsync_start = 1840 + 26,
  			.vsync_end = 1840 + 26 + 2,
-@@ -629,7 +632,7 @@
+@@ -629,7 +632,7 @@ static const struct panel_mode tb375fc_modes[] = {
  			.width_mm = 273,
  			.height_mm = 171,
  		},

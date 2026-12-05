@@ -2,8 +2,6 @@
 # 업스트림에 들어가면 빼고, 업스트림 판으로 바꾼다. 들어갈 차례는 docs/tb375fc/DESIGN.md 4절과 같다.
 0001-arm64-dts-mediatek-build-Lenovo-TB375FC-and-TB373FU.patch
 # 0002·0003: spmi: mtk-pmif 업스트림 고침 백포트(7.4 병합 창). 7.2.y stable에 들어오면 두 줄을 뺀다
-0002-spmi-mtk-pmif-Add-workaround-for-FSM-lockup-error-in-read-operation.patch
-0003-spmi-mtk-pmif-Fix-clock-reference-leak-in-mtk_spmi_bus_probe.patch
 # 0004~0006: MT6897 핀 컨트롤러와 EINT(바인딩, pinmux 매크로, 드라이버). 표는 OnePlus 공식 MT6897 커널에서 옮겼다
 0004-dt-bindings-pinctrl-mediatek-add-MT6897-pin-controller.patch
 0005-arm64-dts-mediatek-add-MT6897-pinmux-macro-header.patch
@@ -60,9 +58,6 @@
 # 0041·0037·0038: 업스트림 regulator for-7.4에 적용된 커밋을 그 차례로 그대로 옮겼다(2026-11-03). 0037 8비트 값 regmap(Mergnat, 7318d3833067),
 # 0038 VEMC 전압과 trap별 레지스터(Mergnat, a8d72f246edb. TOP_TRAP이 2 이상이면 레귤레이터 probe가 실패한다), 0041 VSRAM CPU·APU의 켜기·LP 레지스터
 # (이기범, 8aed8b66751e). 0039·0040 OC 보고와 해제 때 work 취소(MT6373 v12에 대한 Mark의 지적)는 아직 업스트림에 내지 않았고, 기기에서 시험한 뒤 낸다.
-0041-regulator-mt6363-Fix-the-registers-of-the-VSRAM-CPU-and-APU-LDOs.patch
-0037-regulator-mt6363-Use-8-bit-register-values.patch
-0038-regulator-mt6363-Fix-VEMC-voltage-selection.patch
 0039-regulator-mt6363-Always-report-overcurrent-events.patch
 0040-regulator-mt6363-Cancel-the-overcurrent-work-on-removal.patch
 # 0042~0049: USB 호스트의 VBUS. 0042 I2C 바인딩의 MT6897(mt8188 대체), 0043·0044 I2C 클럭 게이트(imp_iic_wrap 블록 다섯), 0045·0046 MT6375 MFD
@@ -131,7 +126,6 @@
 # 0080~0084: NT36532 패널. 0080~0082는 업스트림 백포트다(ffa88de8ddb6은 7.3, 1c523f0a9301·47b823940e38은 7.4 병합 창. 더 새 커널로 가면
 # 뺀다). 드라이버를 쓰는 DSI 호스트가 대기열에 없어 지금은 돌 곳이 없다. 0083·0084는 이 기기의 패널 셋(BOE, Tianma, Tianma 무광)이다: 모드
 # 넷과 주사율 레지스터, DSC 1.1, 편향 전원, DCS 밝기, GPIO184로 고르기. 표는 벤더 드라이버에서 옮겨 순정 모듈·LK 표와 맞댔다. 기기에서 확인한 뒤 낸다
-0080-drm-mipi-dsi-add-flag-for-sending-all-DSC-slices-in-one-packet.patch
 0081-dt-bindings-display-panel-Add-Novatek-NT36532.patch
 0082-drm-panel-Add-Novatek-NT36532-panel-driver.patch
 0083-dt-bindings-display-panel-novatek-nt36532-add-the-Lenovo-TB375FC-panels.patch

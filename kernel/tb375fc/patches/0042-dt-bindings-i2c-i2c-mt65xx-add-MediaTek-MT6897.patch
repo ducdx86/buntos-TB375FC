@@ -21,7 +21,7 @@ MT6991 have.
  1 file changed, 1 insertion(+)
 
 diff --git a/Documentation/devicetree/bindings/i2c/i2c-mt65xx.yaml b/Documentation/devicetree/bindings/i2c/i2c-mt65xx.yaml
-index ecd5783..47de29e 100644
+index ecd5783f0..47de29ecf 100644
 --- a/Documentation/devicetree/bindings/i2c/i2c-mt65xx.yaml
 +++ b/Documentation/devicetree/bindings/i2c/i2c-mt65xx.yaml
 @@ -53,6 +53,7 @@ properties:

@@ -73,10 +73,10 @@ Signed-off-by: AngeloGioacchino Del Regno <angelogioacchino.delregno@collabora.c
  create mode 100644 include/linux/mfd/mt63x3_spmi/registers.h
 
 diff --git a/drivers/mfd/Kconfig b/drivers/mfd/Kconfig
-index 763ce6a..f031d58 100644
+index 857ca3bb0..5ab2cae22 100644
 --- a/drivers/mfd/Kconfig
 +++ b/drivers/mfd/Kconfig
-@@ -1148,6 +1148,22 @@ config MFD_MT6397
+@@ -1150,6 +1150,22 @@ config MFD_MT6397
  	  accessing the device; additional drivers must be enabled in order
  	  to use the functionality of the device.
  
@@ -100,7 +100,7 @@ index 763ce6a..f031d58 100644
  	tristate "MEN 14F021P00 Board Management Controller Support"
  	depends on I2C
 diff --git a/drivers/mfd/Makefile b/drivers/mfd/Makefile
-index dd4bb7e..cf618fe 100644
+index 72d3944b0..66d8dd0e2 100644
 --- a/drivers/mfd/Makefile
 +++ b/drivers/mfd/Makefile
 @@ -189,6 +189,7 @@ obj-$(CONFIG_MFD_MT6360)	+= mt6360-core.o
@@ -113,7 +113,7 @@ index dd4bb7e..cf618fe 100644
  obj-$(CONFIG_ABX500_CORE)	+= abx500-core.o
 diff --git a/drivers/mfd/mtk-spmi-pmic.c b/drivers/mfd/mtk-spmi-pmic.c
 new file mode 100644
-index 0000000..719c3d1
+index 000000000..719c3d103
 --- /dev/null
 +++ b/drivers/mfd/mtk-spmi-pmic.c
 @@ -0,0 +1,482 @@
@@ -601,7 +601,7 @@ index 0000000..719c3d1
 +MODULE_LICENSE("GPL");
 diff --git a/include/linux/mfd/mt63x3_spmi/registers.h b/include/linux/mfd/mt63x3_spmi/registers.h
 new file mode 100644
-index 0000000..8089272
+index 000000000..808927280
 --- /dev/null
 +++ b/include/linux/mfd/mt63x3_spmi/registers.h
 @@ -0,0 +1,34 @@

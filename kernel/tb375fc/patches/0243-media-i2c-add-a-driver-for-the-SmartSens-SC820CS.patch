@@ -19,10 +19,10 @@ it is right. Until there is one, the driver identifies the sensor and
 powers it on and off.
 ---
 diff --git a/drivers/media/i2c/Kconfig b/drivers/media/i2c/Kconfig
-index 5d173e0ec..000741946 100644
+index 5c52007f9..bb364224d 100644
 --- a/drivers/media/i2c/Kconfig
 +++ b/drivers/media/i2c/Kconfig
-@@ -803,6 +803,16 @@ config VIDEO_S5KJN1
+@@ -826,6 +826,16 @@ config VIDEO_S5KJN1
  	  To compile this driver as a module, choose M here: the
  	  module will be called s5kjn1.
  
@@ -40,10 +40,10 @@ index 5d173e0ec..000741946 100644
  	tristate "Toshiba T4KA3 sensor support"
  	depends on ACPI || COMPILE_TEST
 diff --git a/drivers/media/i2c/Makefile b/drivers/media/i2c/Makefile
-index e45359efe..57493613c 100644
+index d04bd5724..510d8c7ee 100644
 --- a/drivers/media/i2c/Makefile
 +++ b/drivers/media/i2c/Makefile
-@@ -138,6 +138,7 @@ obj-$(CONFIG_VIDEO_SAA711X) += saa7115.o
+@@ -140,6 +140,7 @@ obj-$(CONFIG_VIDEO_SAA711X) += saa7115.o
  obj-$(CONFIG_VIDEO_SAA7127) += saa7127.o
  obj-$(CONFIG_VIDEO_SAA717X) += saa717x.o
  obj-$(CONFIG_VIDEO_SAA7185) += saa7185.o

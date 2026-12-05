@@ -14,7 +14,7 @@ Give the coprocessor the range the vendor gives it, 1.5 GiB from
  1 file changed, 28 insertions(+), 4 deletions(-)
 
 diff --git a/drivers/iommu/mtk_iommu.c b/drivers/iommu/mtk_iommu.c
-index 60b400760..379ce31a0 100644
+index 5a1acda56..0bc7fc33b 100644
 --- a/drivers/iommu/mtk_iommu.c
 +++ b/drivers/iommu/mtk_iommu.c
 @@ -251,6 +251,9 @@ struct mtk_iommu_plat_data {

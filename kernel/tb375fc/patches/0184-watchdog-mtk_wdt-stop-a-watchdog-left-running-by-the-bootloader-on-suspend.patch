@@ -16,6 +16,7 @@ Treat a running watchdog like an active one, as da9062 and da9063 do.
  1 file changed, 4 insertions(+), 2 deletions(-)
 
 diff --git a/drivers/watchdog/mtk_wdt.c b/drivers/watchdog/mtk_wdt.c
+index d9c30e4c8..b858903b4 100644
 --- a/drivers/watchdog/mtk_wdt.c
 +++ b/drivers/watchdog/mtk_wdt.c
 @@ -473,7 +473,8 @@ static int mtk_wdt_suspend(struct device *dev)

@@ -10,7 +10,7 @@ the SPMI bus, and the connectivity subsystem has to read one of them.
 
 diff --git a/Documentation/devicetree/bindings/mfd/mediatek,mt6685.yaml b/Documentation/devicetree/bindings/mfd/mediatek,mt6685.yaml
 new file mode 100644
-index 0000000..74ecfcb
+index 000000000..74ecfcbe3
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/mfd/mediatek,mt6685.yaml
 @@ -0,0 +1,42 @@

@@ -21,7 +21,7 @@ comes up.
  1 file changed, 47 insertions(+), 2 deletions(-)
 
 diff --git a/drivers/iommu/mtk_iommu.c b/drivers/iommu/mtk_iommu.c
-index 379ce31a0..e032eafca 100644
+index 0bc7fc33b..4d34f78fd 100644
 --- a/drivers/iommu/mtk_iommu.c
 +++ b/drivers/iommu/mtk_iommu.c
 @@ -125,6 +125,16 @@

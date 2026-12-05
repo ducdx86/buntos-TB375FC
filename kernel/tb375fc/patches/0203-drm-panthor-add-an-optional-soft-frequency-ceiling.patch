@@ -24,6 +24,7 @@ after 3.5 seconds and runs at 1400 MHz.
  1 file changed, 126 insertions(+)
 
 diff --git a/drivers/gpu/drm/panthor/panthor_devfreq.c b/drivers/gpu/drm/panthor/panthor_devfreq.c
+index 65b8ab64c..89e898ef1 100644
 --- a/drivers/gpu/drm/panthor/panthor_devfreq.c
 +++ b/drivers/gpu/drm/panthor/panthor_devfreq.c
 @@ -6,8 +6,10 @@

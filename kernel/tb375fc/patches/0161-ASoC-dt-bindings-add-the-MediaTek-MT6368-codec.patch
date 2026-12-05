@@ -12,7 +12,7 @@ MT6897 connectivity subsystem does for the same chip.
  create mode 100644 Documentation/devicetree/bindings/sound/mediatek,mt6368-sound.yaml
 
 diff --git a/Documentation/devicetree/bindings/mfd/mediatek,mt6363.yaml b/Documentation/devicetree/bindings/mfd/mediatek,mt6363.yaml
-index 015e313..341b9ad 100644
+index 015e313c2..341b9ad6a 100644
 --- a/Documentation/devicetree/bindings/mfd/mediatek,mt6363.yaml
 +++ b/Documentation/devicetree/bindings/mfd/mediatek,mt6363.yaml
 @@ -50,6 +50,13 @@ properties:
@@ -31,7 +31,7 @@ index 015e313..341b9ad 100644
      $ref: /schemas/input/mediatek,pmic-keys.yaml#
 diff --git a/Documentation/devicetree/bindings/sound/mediatek,mt6368-sound.yaml b/Documentation/devicetree/bindings/sound/mediatek,mt6368-sound.yaml
 new file mode 100644
-index 0000000..a2140aa
+index 000000000..a2140aa4a
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/sound/mediatek,mt6368-sound.yaml
 @@ -0,0 +1,77 @@

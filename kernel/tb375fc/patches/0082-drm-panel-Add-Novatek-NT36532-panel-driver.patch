@@ -27,9 +27,10 @@ Link: https://patch.msgid.link/20260804074233.85629-1-junjie.cao@linux.dev
  4 files changed, 453 insertions(+)
 
 diff --git a/MAINTAINERS b/MAINTAINERS
+index 1e0bde5db..0b3202c44 100644
 --- a/MAINTAINERS
 +++ b/MAINTAINERS
-@@ -8256,6 +8256,13 @@
+@@ -8342,6 +8342,13 @@ T:	git https://gitlab.freedesktop.org/drm/misc/kernel.git
  F:	Documentation/devicetree/bindings/display/panel/novatek,nt36523.yaml
  F:	drivers/gpu/drm/panel/panel-novatek-nt36523.c
  
@@ -44,11 +45,12 @@ diff --git a/MAINTAINERS b/MAINTAINERS
  M:	Sumit Semwal <sumit.semwal@linaro.org>
  S:	Maintained
 diff --git a/drivers/gpu/drm/panel/Kconfig b/drivers/gpu/drm/panel/Kconfig
+index 67fc67134..2dcb0616b 100644
 --- a/drivers/gpu/drm/panel/Kconfig
 +++ b/drivers/gpu/drm/panel/Kconfig
-@@ -622,6 +622,20 @@
- 	  around the Novatek NT36523 display controller, such as some
- 	  Boe panels used in Xiaomi Mi Pad 5 and 5 Pro tablets.
+@@ -677,6 +677,20 @@ config DRM_PANEL_NOVATEK_NT36536
+ 	  display panels, such as the one found in the LENOVO Legion Y700
+ 	  Gen4.
  
 +config DRM_PANEL_NOVATEK_NT36532
 +	tristate "Novatek NT36532-based MIPI-DSI panels"
@@ -68,18 +70,20 @@ diff --git a/drivers/gpu/drm/panel/Kconfig b/drivers/gpu/drm/panel/Kconfig
  	tristate "Novatek NT36672A DSI panel"
  	depends on GPIOLIB
 diff --git a/drivers/gpu/drm/panel/Makefile b/drivers/gpu/drm/panel/Makefile
+index 3b523cf37..dc9bfcadb 100644
 --- a/drivers/gpu/drm/panel/Makefile
 +++ b/drivers/gpu/drm/panel/Makefile
-@@ -60,6 +60,7 @@
+@@ -60,6 +60,7 @@ obj-$(CONFIG_DRM_PANEL_NEC_NL8048HL11) += panel-nec-nl8048hl11.o
+ obj-$(CONFIG_DRM_PANEL_NEWVISION_NV3051D) += panel-newvision-nv3051d.o
+ obj-$(CONFIG_DRM_PANEL_NEWVISION_NV3052C) += panel-newvision-nv3052c.o
+ obj-$(CONFIG_DRM_PANEL_NOVATEK_NT35510) += panel-novatek-nt35510.o
++obj-$(CONFIG_DRM_PANEL_NOVATEK_NT36532) += panel-novatek-nt36532.o
+ obj-$(CONFIG_DRM_PANEL_NOVATEK_NT35532) += panel-novatek-nt35532.o
  obj-$(CONFIG_DRM_PANEL_NOVATEK_NT35560) += panel-novatek-nt35560.o
  obj-$(CONFIG_DRM_PANEL_NOVATEK_NT35950) += panel-novatek-nt35950.o
- obj-$(CONFIG_DRM_PANEL_NOVATEK_NT36523) += panel-novatek-nt36523.o
-+obj-$(CONFIG_DRM_PANEL_NOVATEK_NT36532) += panel-novatek-nt36532.o
- obj-$(CONFIG_DRM_PANEL_NOVATEK_NT36672A) += panel-novatek-nt36672a.o
- obj-$(CONFIG_DRM_PANEL_NOVATEK_NT36672E) += panel-novatek-nt36672e.o
- obj-$(CONFIG_DRM_PANEL_NOVATEK_NT37700F) += panel-novatek-nt37700f.o
 diff --git a/drivers/gpu/drm/panel/panel-novatek-nt36532.c b/drivers/gpu/drm/panel/panel-novatek-nt36532.c
 new file mode 100644
+index 000000000..41d2721e0
 --- /dev/null
 +++ b/drivers/gpu/drm/panel/panel-novatek-nt36532.c
 @@ -0,0 +1,431 @@

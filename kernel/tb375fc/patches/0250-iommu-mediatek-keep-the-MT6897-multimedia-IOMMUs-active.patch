@@ -24,7 +24,7 @@ stay active and every unmap flushes their TLB. System sleep suspends and
 resumes them as before.
 ---
 diff --git a/drivers/iommu/mtk_iommu.c b/drivers/iommu/mtk_iommu.c
-index e032eafca..10e19d5c6 100644
+index 4d34f78fd..c8e619359 100644
 --- a/drivers/iommu/mtk_iommu.c
 +++ b/drivers/iommu/mtk_iommu.c
 @@ -170,6 +170,12 @@

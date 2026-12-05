@@ -8,11 +8,12 @@ TB375FC tablet has its volume down key on it.
  1 file changed, 1 insertion(+)
 
 diff --git a/Documentation/devicetree/bindings/input/mediatek,mt6779-keypad.yaml b/Documentation/devicetree/bindings/input/mediatek,mt6779-keypad.yaml
+index 20fa41f69..cf9ca1e9f 100644
 --- a/Documentation/devicetree/bindings/input/mediatek,mt6779-keypad.yaml
 +++ b/Documentation/devicetree/bindings/input/mediatek,mt6779-keypad.yaml
-@@ -27,6 +27,7 @@
-       - items:
+@@ -28,6 +28,7 @@ properties:
            - enum:
+               - mediatek,mt6572-keypad
                - mediatek,mt6873-keypad
 +              - mediatek,mt6897-keypad
                - mediatek,mt8183-keypad

@@ -15,9 +15,10 @@ enables of an LCD bias chip.
  1 file changed, 70 insertions(+)
 
 diff --git a/Documentation/devicetree/bindings/display/panel/novatek,nt36532.yaml b/Documentation/devicetree/bindings/display/panel/novatek,nt36532.yaml
+index c1ab793dd..4dbb780e2 100644
 --- a/Documentation/devicetree/bindings/display/panel/novatek,nt36532.yaml
 +++ b/Documentation/devicetree/bindings/display/panel/novatek,nt36532.yaml
-@@ -14,12 +14,28 @@
+@@ -14,12 +14,28 @@ description: |
  
  allOf:
    - $ref: panel-common-dual.yaml#
@@ -46,11 +47,10 @@ diff --git a/Documentation/devicetree/bindings/display/panel/novatek,nt36532.yam
        - const: novatek,nt36532
  
    reg:
-@@ -31,6 +47,19 @@
- 
+@@ -32,6 +48,19 @@ properties:
    vddio-supply:
      description: regulator that supplies the I/O voltage
-+
+ 
 +  avdd-supply:
 +    description: regulator that supplies the positive analog voltage
 +
@@ -63,10 +63,11 @@ diff --git a/Documentation/devicetree/bindings/display/panel/novatek,nt36532.yam
 +      Strap that tells apart the panels a device ships with. The Lenovo TB375FC
 +      has a BOE panel when it reads low, and a Tianma panel when it reads high.
 +      The touchscreen side of the controller reads the same line.
- 
++
    ports: true
  
-@@ -80,4 +109,45 @@
+ required:
+@@ -80,4 +109,45 @@ examples:
          };
      };
  

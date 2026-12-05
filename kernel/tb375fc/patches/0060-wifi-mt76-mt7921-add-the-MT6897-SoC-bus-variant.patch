@@ -88,7 +88,7 @@ None of this has run on hardware.
  6 files changed, 2247 insertions(+)
 
 diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/Kconfig b/drivers/net/wireless/mediatek/mt76/mt7921/Kconfig
-index 37b5f46..bf814c5 100644
+index 37b5f46e7..bf814c5aa 100644
 --- a/drivers/net/wireless/mediatek/mt76/mt7921/Kconfig
 +++ b/drivers/net/wireless/mediatek/mt76/mt7921/Kconfig
 @@ -14,6 +14,20 @@ config MT7921E
@@ -113,7 +113,7 @@ index 37b5f46..bf814c5 100644
  	tristate "MediaTek MT7921S (SDIO) support"
  	select MT76_SDIO
 diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/Makefile b/drivers/net/wireless/mediatek/mt76/mt7921/Makefile
-index 3ef7c9c..d60822a 100644
+index 3ef7c9c45..d60822a75 100644
 --- a/drivers/net/wireless/mediatek/mt76/mt7921/Makefile
 +++ b/drivers/net/wireless/mediatek/mt76/mt7921/Makefile
 @@ -2,11 +2,13 @@
@@ -132,7 +132,7 @@ index 3ef7c9c..d60822a 100644
  mt7921u-y := usb.o
 diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc.c b/drivers/net/wireless/mediatek/mt76/mt7921/soc.c
 new file mode 100644
-index 0000000..412f19b
+index 000000000..412f19b3e
 --- /dev/null
 +++ b/drivers/net/wireless/mediatek/mt76/mt7921/soc.c
 @@ -0,0 +1,1374 @@
@@ -1512,7 +1512,7 @@ index 0000000..412f19b
 +MODULE_LICENSE("Dual BSD/GPL");
 diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc.h b/drivers/net/wireless/mediatek/mt76/mt7921/soc.h
 new file mode 100644
-index 0000000..c6a501e
+index 000000000..c6a501ea3
 --- /dev/null
 +++ b/drivers/net/wireless/mediatek/mt76/mt7921/soc.h
 @@ -0,0 +1,68 @@
@@ -1586,7 +1586,7 @@ index 0000000..c6a501e
 +#endif /* __MT7921_SOC_H */
 diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc_dma.c b/drivers/net/wireless/mediatek/mt76/mt7921/soc_dma.c
 new file mode 100644
-index 0000000..498807d
+index 000000000..498807dcb
 --- /dev/null
 +++ b/drivers/net/wireless/mediatek/mt76/mt7921/soc_dma.c
 @@ -0,0 +1,294 @@
@@ -1886,7 +1886,7 @@ index 0000000..498807d
 +}
 diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc_mcu.c b/drivers/net/wireless/mediatek/mt76/mt7921/soc_mcu.c
 new file mode 100644
-index 0000000..46c1be6
+index 000000000..46c1be693
 --- /dev/null
 +++ b/drivers/net/wireless/mediatek/mt76/mt7921/soc_mcu.c
 @@ -0,0 +1,495 @@

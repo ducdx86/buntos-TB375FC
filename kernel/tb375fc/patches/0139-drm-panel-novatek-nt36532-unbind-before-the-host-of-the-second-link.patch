@@ -16,7 +16,7 @@ Found with a register model in QEMU, by unloading the module.
  1 file changed, 7 insertions(+)
 
 diff --git a/drivers/gpu/drm/panel/panel-novatek-nt36532.c b/drivers/gpu/drm/panel/panel-novatek-nt36532.c
-index c01d78280cf45985e6535adf5eaf77c8626ad940..b45217dcbc61fac4eef770b8dd3f980f6d0d6afd 100644
+index c01d78280..b45217dcb 100644
 --- a/drivers/gpu/drm/panel/panel-novatek-nt36532.c
 +++ b/drivers/gpu/drm/panel/panel-novatek-nt36532.c
 @@ -822,6 +822,13 @@ static int nt36532_probe(struct mipi_dsi_device *dsi)

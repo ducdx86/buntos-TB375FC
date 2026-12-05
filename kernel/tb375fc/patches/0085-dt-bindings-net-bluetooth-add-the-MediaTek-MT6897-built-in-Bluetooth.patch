@@ -15,7 +15,7 @@ which also use registers of the common part.
 
 diff --git a/Documentation/devicetree/bindings/net/bluetooth/mediatek,mt6897-bluetooth.yaml b/Documentation/devicetree/bindings/net/bluetooth/mediatek,mt6897-bluetooth.yaml
 new file mode 100644
-index 0000000..b6bbf5d
+index 000000000..b6bbf5d7e
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/net/bluetooth/mediatek,mt6897-bluetooth.yaml
 @@ -0,0 +1,78 @@

@@ -47,7 +47,7 @@ index 7d17aedf6..a35a77a05 100644
  	ufs_mtk_smc(UFS_MTK_SIP_MTCMOS_CTRL, &(res), op)
  
 diff --git a/drivers/ufs/host/ufs-mediatek.c b/drivers/ufs/host/ufs-mediatek.c
-index a2defbe3b..0daab91e4 100644
+index ff0a661c1..d05a987d7 100644
 --- a/drivers/ufs/host/ufs-mediatek.c
 +++ b/drivers/ufs/host/ufs-mediatek.c
 @@ -48,7 +48,13 @@ static const struct ufs_dev_quirk ufs_mtk_dev_fixups[] = {
@@ -173,7 +173,7 @@ index a2defbe3b..0daab91e4 100644
  	/* Enable runtime autosuspend */
  	hba->caps |= UFSHCD_CAP_RPM_AUTOSUSPEND;
 diff --git a/drivers/ufs/host/ufs-mediatek.h b/drivers/ufs/host/ufs-mediatek.h
-index 8547a6f04..dbbf09a19 100644
+index 73cdc726f..4fdbcc8d7 100644
 --- a/drivers/ufs/host/ufs-mediatek.h
 +++ b/drivers/ufs/host/ufs-mediatek.h
 @@ -7,12 +7,14 @@

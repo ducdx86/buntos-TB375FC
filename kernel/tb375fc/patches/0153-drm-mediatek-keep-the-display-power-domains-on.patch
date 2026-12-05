@@ -15,6 +15,7 @@ goes off and on, and only this path keeps its power domains.
  1 file changed, 8 insertions(+), 9 deletions(-)
 
 diff --git a/drivers/gpu/drm/mediatek/mtk_crtc.c b/drivers/gpu/drm/mediatek/mtk_crtc.c
+index 34362414d..2b4ccb2fe 100644
 --- a/drivers/gpu/drm/mediatek/mtk_crtc.c
 +++ b/drivers/gpu/drm/mediatek/mtk_crtc.c
 @@ -43,7 +43,8 @@
@@ -27,7 +28,7 @@ diff --git a/drivers/gpu/drm/mediatek/mtk_crtc.c b/drivers/gpu/drm/mediatek/mtk_
   * @ddp_comp_nr: number of components in ddp_comp
   * @ddp_comp: array of pointers the mtk_ddp_comp structures used by this crtc
   *
-@@ -1105,9 +1106,7 @@
+@@ -1105,9 +1106,7 @@ static void mtk_crtc_atomic_enable(struct drm_crtc *crtc,
  
  	drm_dbg_driver(dev, "%s %d\n", __func__, crtc->base.id);
  
@@ -38,7 +39,7 @@ diff --git a/drivers/gpu/drm/mediatek/mtk_crtc.c b/drivers/gpu/drm/mediatek/mtk_
  		ret = mtk_crtc_power_on(mtk_crtc);
  		if (ret < 0)
  			return;
-@@ -1117,7 +1116,8 @@
+@@ -1117,7 +1116,8 @@ static void mtk_crtc_atomic_enable(struct drm_crtc *crtc,
  
  	ret = mtk_crtc_ddp_hw_init(mtk_crtc);
  	if (ret) {
@@ -48,7 +49,7 @@ diff --git a/drivers/gpu/drm/mediatek/mtk_crtc.c b/drivers/gpu/drm/mediatek/mtk_
  		return;
  	}
  
-@@ -1191,7 +1191,8 @@
+@@ -1191,7 +1191,8 @@ static void mtk_crtc_atomic_disable(struct drm_crtc *crtc,
  		mtk_crtc_forget_pending(mtk_crtc);
  
  	mtk_crtc_ddp_hw_fini(mtk_crtc);
@@ -58,7 +59,7 @@ diff --git a/drivers/gpu/drm/mediatek/mtk_crtc.c b/drivers/gpu/drm/mediatek/mtk_
  
  	mtk_crtc->enabled = false;
  }
-@@ -1497,7 +1498,7 @@
+@@ -1497,7 +1498,7 @@ int mtk_crtc_create(struct drm_device *drm_dev, const unsigned int *path,
  	/*
  	 * The bootloader's display keeps running on these domains, and a framebuffer
  	 * driver that goes away would take them away from under its DMA. Nothing stops

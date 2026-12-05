@@ -17,20 +17,20 @@ domain is not either, as it has no registers on this controller.
 
 ---
 diff --git a/Documentation/devicetree/bindings/power/mediatek,power-controller.yaml b/Documentation/devicetree/bindings/power/mediatek,power-controller.yaml
-index 07f046277..e170c03ae 100644
+index d03e4a925..ecd49e9d5 100644
 --- a/Documentation/devicetree/bindings/power/mediatek,power-controller.yaml
 +++ b/Documentation/devicetree/bindings/power/mediatek,power-controller.yaml
-@@ -26,6 +26,7 @@ properties:
-       - mediatek,mt6735-power-controller
+@@ -27,6 +27,7 @@ properties:
        - mediatek,mt6795-power-controller
+       - mediatek,mt6858-power-controller
        - mediatek,mt6893-power-controller
 +      - mediatek,mt6897-power-controller
        - mediatek,mt8167-power-controller
        - mediatek,mt8173-power-controller
        - mediatek,mt8183-power-controller
-@@ -57,6 +58,14 @@ properties:
+@@ -59,6 +60,14 @@ properties:
      minItems: 1
-     maxItems: 3
+     maxItems: 6
  
 +  mediatek,hardware-voter:
 +    $ref: /schemas/types.yaml#/definitions/phandle
@@ -43,15 +43,15 @@ index 07f046277..e170c03ae 100644
  patternProperties:
    "^power-domain@[0-9a-f]+$":
      $ref: "#/$defs/power-domain-node"
-@@ -103,6 +112,7 @@ $defs:
-           Power domain index. Valid values are defined in:
+@@ -106,6 +115,7 @@ $defs:
                "include/dt-bindings/power/mt6795-power.h" - for MT8167 type power domain.
+               "include/dt-bindings/power/mediatek,mt6858-power.h" - for MT6858 type power domain.
                "include/dt-bindings/power/mediatek,mt6893-power.h" - for MT6893 type power domain.
 +              "include/dt-bindings/power/mediatek,mt6897-power.h" - for MT6897 type power domain.
                "include/dt-bindings/power/mt8167-power.h" - for MT8167 type power domain.
                "include/dt-bindings/power/mt8173-power.h" - for MT8173 type power domain.
                "include/dt-bindings/power/mt8183-power.h" - for MT8183 type power domain.
-@@ -160,6 +170,7 @@ allOf:
+@@ -180,6 +190,7 @@ allOf:
          compatible:
            contains:
              enum:
@@ -59,7 +59,7 @@ index 07f046277..e170c03ae 100644
                - mediatek,mt8183-power-controller
                - mediatek,mt8196-power-controller
      then:
-@@ -168,6 +179,19 @@ allOf:
+@@ -188,6 +199,19 @@ allOf:
            minItems: 2
            maxItems: 2
  

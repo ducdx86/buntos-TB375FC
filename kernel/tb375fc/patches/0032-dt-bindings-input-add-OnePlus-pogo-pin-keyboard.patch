@@ -48,7 +48,7 @@ Signed-off-by: Yibo Wang <wyibo6109@gmail.com>
 
 diff --git a/Documentation/devicetree/bindings/input/oneplus,pogo-keyboard.yaml b/Documentation/devicetree/bindings/input/oneplus,pogo-keyboard.yaml
 new file mode 100644
-index 0000000..6f28243
+index 000000000..6f282431f
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/input/oneplus,pogo-keyboard.yaml
 @@ -0,0 +1,103 @@
@@ -156,7 +156,7 @@ index 0000000..6f28243
 +    };
 +...
 diff --git a/Documentation/devicetree/bindings/serial/serial.yaml b/Documentation/devicetree/bindings/serial/serial.yaml
-index 96eb1de..c01e1fd 100644
+index 96eb1de87..c01e1fd0e 100644
 --- a/Documentation/devicetree/bindings/serial/serial.yaml
 +++ b/Documentation/devicetree/bindings/serial/serial.yaml
 @@ -91,7 +91,7 @@ properties:
@@ -169,10 +169,10 @@ index 96eb1de..c01e1fd 100644
        type: object
      then:
 diff --git a/MAINTAINERS b/MAINTAINERS
-index 95cd976..cb3b635 100644
+index 782389bd5..75e029bf2 100644
 --- a/MAINTAINERS
 +++ b/MAINTAINERS
-@@ -20163,6 +20163,12 @@ S:	Maintained
+@@ -20392,6 +20392,12 @@ S:	Maintained
  F:	drivers/mtd/nand/onenand/
  F:	include/linux/mtd/onenand*.h
  

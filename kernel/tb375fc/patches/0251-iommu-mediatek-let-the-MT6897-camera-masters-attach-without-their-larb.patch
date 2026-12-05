@@ -9,7 +9,7 @@ and linked to the SMI common of the IOMMU instead, which keeps the IOMMU
 powered while they run.
 ---
 diff --git a/drivers/iommu/mtk_iommu.c b/drivers/iommu/mtk_iommu.c
-index 10e19d5c6..4a275a5cc 100644
+index c8e619359..98066039d 100644
 --- a/drivers/iommu/mtk_iommu.c
 +++ b/drivers/iommu/mtk_iommu.c
 @@ -1775,8 +1775,12 @@ static const unsigned int mt6897_larb_region_msk[ARRAY_SIZE(mt6897_multi_dom)][M

@@ -16,9 +16,10 @@ The callers are all in the common code, so the message is replaced where
 it goes out.
 ---
 diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc.c b/drivers/net/wireless/mediatek/mt76/mt7921/soc.c
+index c231db4ea..a622567c5 100644
 --- a/drivers/net/wireless/mediatek/mt76/mt7921/soc.c
 +++ b/drivers/net/wireless/mediatek/mt76/mt7921/soc.c
-@@ -770,16 +770,11 @@
+@@ -770,17 +770,12 @@ static int mt7921_soc_dma_init(struct mt792x_dev *dev)
  	return mt792x_dma_enable(dev);
  }
  
@@ -29,20 +30,19 @@ diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc.c b/drivers/net/wirel
  {
  	struct mt792x_dev *dev = container_of(mdev, struct mt792x_dev, mt76);
  	int ret;
--
+ 
 -	if (!READ_ONCE(mt7921_soc_of(dev)->wf_on)) {
 -		dev_kfree_skb(skb);
 -		return -EIO;
 -	}
- 
+-
  	ret = mt76_connac2_mcu_fill_message(mdev, skb, cmd, seq);
  	if (ret)
-@@ -792,6 +787,37 @@
- 	mt76_queue_tx_cleanup(dev, mdev->q_mcu[MT_MCUQ_WM], false);
- 
+ 		return ret;
+@@ -794,6 +789,37 @@ static int mt7921_soc_mcu_send_message(struct mt76_dev *mdev,
  	return mt76_tx_queue_skb_raw(dev, mdev->q_mcu[MT_MCUQ_WM], skb, 0);
-+}
-+
+ }
+ 
 +static int mt7921_soc_mcu_send_message(struct mt76_dev *mdev,
 +				       struct sk_buff *skb, int cmd, int *seq)
 +{
@@ -72,13 +72,16 @@ diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc.c b/drivers/net/wirel
 +	}
 +
 +	return mt7921_soc_mcu_send_one(mdev, skb, cmd, seq);
- }
- 
++}
++
  /* An answer of the ROM has 8 bytes after the RXD, not the 12 of an event */
+ static int mt7921_soc_mcu_parse_response(struct mt76_dev *mdev, int cmd,
+ 					 struct sk_buff *skb, int seq)
 diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc.h b/drivers/net/wireless/mediatek/mt76/mt7921/soc.h
+index 425274cc3..09f762b75 100644
 --- a/drivers/net/wireless/mediatek/mt76/mt7921/soc.h
 +++ b/drivers/net/wireless/mediatek/mt76/mt7921/soc.h
-@@ -65,5 +65,6 @@
+@@ -65,5 +65,6 @@ int mt7921_soc_set_nvram(struct mt792x_dev *dev);
  void mt7921_soc_set_mac_addr(struct mt792x_dev *dev);
  void mt7921_soc_read_manifest(struct mt792x_dev *dev, char *buf, size_t size);
  void mt7921_soc_dmashdl_init(struct mt792x_dev *dev);
@@ -86,13 +89,13 @@ diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc.h b/drivers/net/wirel
  
  #endif /* __MT7921_SOC_H */
 diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc_mcu.c b/drivers/net/wireless/mediatek/mt76/mt7921/soc_mcu.c
+index 47b2ca8c5..72a53a940 100644
 --- a/drivers/net/wireless/mediatek/mt76/mt7921/soc_mcu.c
 +++ b/drivers/net/wireless/mediatek/mt76/mt7921/soc_mcu.c
-@@ -21,6 +21,36 @@
- /* Hands the driver's copy of the calibration data to the firmware, in pieces */
+@@ -22,6 +22,36 @@
  #define MT7921_SOC_CE_CMD_SET_NVRAM \
  	(__MCU_CMD_FIELD_CE | FIELD_PREP(__MCU_CMD_FIELD_ID, 0x48))
-+
+ 
 +/*
 + * The channels of a country as this firmware knows them, by sets of channels. It
 + * does not report TAG_CAP_SINGLE_SKU, and for those the vendor driver doesn't
@@ -122,14 +125,14 @@ diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc_mcu.c b/drivers/net/w
 +	u8 bw_5g;
 +	u8 rsv[2];
 +} __packed;
- 
++
  #define MT7921_SOC_NVRAM_MIN_SIZE	2048
  #define MT7921_SOC_NVRAM_MAX_SIZE	SZ_8K
-@@ -493,4 +523,103 @@
- 	    is_valid_ether_addr(soc->nvram + MT7921_SOC_NVRAM_MAC_OFS))
+ /* After a fixed part with the MAC address comes a tag-length-value list */
+@@ -494,3 +524,102 @@ void mt7921_soc_set_mac_addr(struct mt792x_dev *dev)
  		ether_addr_copy(dev->mphy.macaddr,
  				soc->nvram + MT7921_SOC_NVRAM_MAC_OFS);
-+}
+ }
 +
 +/* The firmware's numbers for the bands */
 +static u8 mt7921_soc_band(enum nl80211_band band)
@@ -142,7 +145,7 @@ diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc_mcu.c b/drivers/net/w
 +	default:
 +		return 2;
 +	}
- }
++}
 +
 +static u8 mt7921_soc_domain_class(enum nl80211_band band, u16 chan)
 +{

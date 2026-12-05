@@ -8,9 +8,10 @@ in the CPU idle states, so it is what wakes the CPUs from those.
  1 file changed, 1 insertion(+)
 
 diff --git a/Documentation/devicetree/bindings/timer/mediatek,timer.yaml b/Documentation/devicetree/bindings/timer/mediatek,timer.yaml
+index 337580dc7..a035eb255 100644
 --- a/Documentation/devicetree/bindings/timer/mediatek,timer.yaml
 +++ b/Documentation/devicetree/bindings/timer/mediatek,timer.yaml
-@@ -40,6 +40,7 @@
+@@ -40,6 +40,7 @@ properties:
        # SYST Timers
        - items:
            - enum:

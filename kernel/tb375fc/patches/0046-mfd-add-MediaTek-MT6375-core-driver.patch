@@ -20,10 +20,10 @@ the registers of the OTG boost be written.
  3 files changed, 168 insertions(+)
 
 diff --git a/drivers/mfd/Kconfig b/drivers/mfd/Kconfig
-index f031d58..251e412 100644
+index 5ab2cae22..219ef2064 100644
 --- a/drivers/mfd/Kconfig
 +++ b/drivers/mfd/Kconfig
-@@ -1138,6 +1138,21 @@ config MFD_MT6370
+@@ -1140,6 +1140,21 @@ config MFD_MT6370
  	  This driver can also be built as a module. If so, the module
  	  will be called "mt6370".
  
@@ -46,7 +46,7 @@ index f031d58..251e412 100644
  	tristate "MediaTek MT6397 PMIC Support"
  	select MFD_CORE
 diff --git a/drivers/mfd/Makefile b/drivers/mfd/Makefile
-index cf618fe..c01c3d9 100644
+index 66d8dd0e2..284647914 100644
 --- a/drivers/mfd/Makefile
 +++ b/drivers/mfd/Makefile
 @@ -187,6 +187,7 @@ obj-$(CONFIG_MFD_MP2629)	+= mp2629.o
@@ -59,7 +59,7 @@ index cf618fe..c01c3d9 100644
  obj-$(CONFIG_MFD_MTK_SPMI_PMIC)	+= mtk-spmi-pmic.o
 diff --git a/drivers/mfd/mt6375.c b/drivers/mfd/mt6375.c
 new file mode 100644
-index 0000000..3b850bb
+index 000000000..3b850bbd9
 --- /dev/null
 +++ b/drivers/mfd/mt6375.c
 @@ -0,0 +1,152 @@

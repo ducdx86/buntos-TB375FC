@@ -15,9 +15,10 @@ until someone finds out. It costs the power of one PLL during sleep.
  1 file changed, 5 insertions(+), 1 deletions(-)
 
 diff --git a/drivers/clk/mediatek/clk-mt6897-apmixedsys.c b/drivers/clk/mediatek/clk-mt6897-apmixedsys.c
+index 69d77dbcc..2884a1b75 100644
 --- a/drivers/clk/mediatek/clk-mt6897-apmixedsys.c
 +++ b/drivers/clk/mediatek/clk-mt6897-apmixedsys.c
-@@ -120,7 +120,11 @@ static const struct mtk_pll_data apmixed_plls[] = {
+@@ -120,7 +120,11 @@
  static const struct mtk_pll_data apmixed_plls[] = {
  	PLL_HWV(CLK_APMIXED_MAINPLL, "mainpll", MAINPLL_CON0, PLL_AO,
  		MAINPLL_CON1, 24, MAINPLL_CON1, 0, 22, 0),

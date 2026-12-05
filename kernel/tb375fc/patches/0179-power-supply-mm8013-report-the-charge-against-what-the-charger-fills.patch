@@ -34,7 +34,7 @@ of the battery as 96.76 %.
  1 file changed, 47 insertions(+), 6 deletions(-)
 
 diff --git a/drivers/power/supply/mm8013.c b/drivers/power/supply/mm8013.c
-index aa269f2..7c50696 100644
+index eadf4f895..f9a6f7044 100644
 --- a/drivers/power/supply/mm8013.c
 +++ b/drivers/power/supply/mm8013.c
 @@ -6,6 +6,7 @@

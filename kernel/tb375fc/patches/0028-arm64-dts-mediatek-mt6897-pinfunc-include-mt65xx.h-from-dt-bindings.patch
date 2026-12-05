@@ -13,7 +13,7 @@ user yet.
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/arch/arm64/boot/dts/mediatek/mt6897-pinfunc.h b/arch/arm64/boot/dts/mediatek/mt6897-pinfunc.h
-index 44234d6..ba5f50e 100644
+index 44234d6c1..ba5f50efd 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6897-pinfunc.h
 +++ b/arch/arm64/boot/dts/mediatek/mt6897-pinfunc.h
 @@ -9,7 +9,7 @@

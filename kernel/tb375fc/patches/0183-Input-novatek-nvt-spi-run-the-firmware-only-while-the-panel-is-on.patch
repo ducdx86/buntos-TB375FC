@@ -34,7 +34,7 @@ and a suspend, have not been tried with this.
  2 files changed, 80 insertions(+), 3 deletions(-)
 
 diff --git a/drivers/input/touchscreen/Kconfig b/drivers/input/touchscreen/Kconfig
-index aebf2b5..032c76e 100644
+index aebf2b581..032c76ef3 100644
 --- a/drivers/input/touchscreen/Kconfig
 +++ b/drivers/input/touchscreen/Kconfig
 @@ -704,6 +704,7 @@ config TOUCHSCREEN_NOVATEK_NVT_TS
@@ -46,7 +46,7 @@ index aebf2b5..032c76e 100644
  	  Say Y here if you have a touchscreen driven by a Novatek NT36532
  	  touch and display driver IC over SPI, as on the Lenovo Xiaoxin Pad
 diff --git a/drivers/input/touchscreen/novatek-nvt-spi.c b/drivers/input/touchscreen/novatek-nvt-spi.c
-index d2d2ea7..d985a15 100644
+index d2d2ea704..d985a1565 100644
 --- a/drivers/input/touchscreen/novatek-nvt-spi.c
 +++ b/drivers/input/touchscreen/novatek-nvt-spi.c
 @@ -34,6 +34,8 @@

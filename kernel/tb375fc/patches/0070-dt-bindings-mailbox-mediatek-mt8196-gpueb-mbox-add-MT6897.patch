@@ -16,7 +16,7 @@ stock firmware.
  1 file changed, 26 insertions(+), 1 deletion(-)
 
 diff --git a/Documentation/devicetree/bindings/mailbox/mediatek,mt8196-gpueb-mbox.yaml b/Documentation/devicetree/bindings/mailbox/mediatek,mt8196-gpueb-mbox.yaml
-index ab5b780..68922ee 100644
+index ab5b780cb..68922ee3e 100644
 --- a/Documentation/devicetree/bindings/mailbox/mediatek,mt8196-gpueb-mbox.yaml
 +++ b/Documentation/devicetree/bindings/mailbox/mediatek,mt8196-gpueb-mbox.yaml
 @@ -12,6 +12,7 @@ maintainers:

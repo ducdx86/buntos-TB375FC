@@ -21,7 +21,7 @@ Off by default.
  1 file changed, 243 insertions(+), 8 deletions(-)
 
 diff --git a/drivers/power/supply/mt6375-charger.c b/drivers/power/supply/mt6375-charger.c
-index 8a8625e..5fae6db 100644
+index 8a8625e7c..5fae6db41 100644
 --- a/drivers/power/supply/mt6375-charger.c
 +++ b/drivers/power/supply/mt6375-charger.c
 @@ -2,11 +2,11 @@
@@ -236,7 +236,7 @@ index 8a8625e..5fae6db 100644
  	if (chg->conn_hot)
  		aicr = MT6375_CHG_AICR_MIN_UA;
  	else if (chg->conn_unknown)
-@@ -1450,28 +1547,162 @@ stop:
+@@ -1450,28 +1547,162 @@ static void mt6375_chg_control(struct mt6375_chg *chg,
  	mt6375_chg_stop_charging(chg);
  }
  

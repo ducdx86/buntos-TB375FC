@@ -25,7 +25,7 @@ controller resets, with set and clear registers at 0x48 and 0x4c.
 
 ---
 diff --git a/drivers/clk/mediatek/Kconfig b/drivers/clk/mediatek/Kconfig
-index fd8440122..7931e7bea 100644
+index ba1ca9c90..dfcd90ca7 100644
 --- a/drivers/clk/mediatek/Kconfig
 +++ b/drivers/clk/mediatek/Kconfig
 @@ -373,6 +373,28 @@ config COMMON_CLK_MT6797_VENCSYS
@@ -58,7 +58,7 @@ index fd8440122..7931e7bea 100644
  	tristate "Clock driver for MediaTek MT7622"
  	depends on ARCH_MEDIATEK || COMPILE_TEST
 diff --git a/drivers/clk/mediatek/Makefile b/drivers/clk/mediatek/Makefile
-index d8736a060..620a4e46b 100644
+index 892a54eeb..0d83197f4 100644
 --- a/drivers/clk/mediatek/Makefile
 +++ b/drivers/clk/mediatek/Makefile
 @@ -34,6 +34,9 @@ obj-$(CONFIG_COMMON_CLK_MT6797_IMGSYS) += clk-mt6797-img.o

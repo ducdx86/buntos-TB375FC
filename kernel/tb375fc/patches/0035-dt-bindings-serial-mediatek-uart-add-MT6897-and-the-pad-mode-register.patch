@@ -21,7 +21,7 @@ USB bindings.
  1 file changed, 21 insertions(+)
 
 diff --git a/Documentation/devicetree/bindings/serial/mediatek,uart.yaml b/Documentation/devicetree/bindings/serial/mediatek,uart.yaml
-index 5bd8a88..67d3f06 100644
+index 5bd8a8853..67d3f060d 100644
 --- a/Documentation/devicetree/bindings/serial/mediatek,uart.yaml
 +++ b/Documentation/devicetree/bindings/serial/mediatek,uart.yaml
 @@ -11,6 +11,15 @@ maintainers:

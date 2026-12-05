@@ -32,7 +32,7 @@ ID that does not match: a failed probe leaves the chip alone.
  3 files changed, 336 insertions(+)
 
 diff --git a/drivers/power/supply/Kconfig b/drivers/power/supply/Kconfig
-index 923298b..c310511 100644
+index fc31700aa..ffa5d7e34 100644
 --- a/drivers/power/supply/Kconfig
 +++ b/drivers/power/supply/Kconfig
 @@ -743,6 +743,19 @@ config CHARGER_MT6375
@@ -56,7 +56,7 @@ index 923298b..c310511 100644
  	tristate "Qualcomm Switch-Mode Battery Charger and Boost"
  	depends on MFD_SPMI_PMIC || COMPILE_TEST
 diff --git a/drivers/power/supply/Makefile b/drivers/power/supply/Makefile
-index 8ed8042..f84d897 100644
+index 1dd9dc860..945053ada 100644
 --- a/drivers/power/supply/Makefile
 +++ b/drivers/power/supply/Makefile
 @@ -95,6 +95,7 @@ obj-$(CONFIG_CHARGER_MP2629)	+= mp2629_charger.o
@@ -69,7 +69,7 @@ index 8ed8042..f84d897 100644
  obj-$(CONFIG_CHARGER_PM8916_LBC)	+= pm8916_lbc.o
 diff --git a/drivers/power/supply/nu2115_charger.c b/drivers/power/supply/nu2115_charger.c
 new file mode 100644
-index 0000000..a3ff033
+index 000000000..a3ff033e6
 --- /dev/null
 +++ b/drivers/power/supply/nu2115_charger.c
 @@ -0,0 +1,322 @@

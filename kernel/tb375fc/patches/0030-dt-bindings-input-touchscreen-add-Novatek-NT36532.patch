@@ -27,7 +27,7 @@ Link: https://lore.kernel.org/r/c10b0b99-5bf2-47d3-b879-872f80e6883d@kernel.org
 
 diff --git a/Documentation/devicetree/bindings/input/touchscreen/novatek,nt36532-ts.yaml b/Documentation/devicetree/bindings/input/touchscreen/novatek,nt36532-ts.yaml
 new file mode 100644
-index 0000000..e1625d2
+index 000000000..e1625d2dd
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/input/touchscreen/novatek,nt36532-ts.yaml
 @@ -0,0 +1,100 @@

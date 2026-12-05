@@ -11,7 +11,7 @@ driver can report the charge against what the charger fills.
  1 file changed, 9 insertions(+)
 
 diff --git a/Documentation/devicetree/bindings/power/supply/mitsumi,mm8013.yaml b/Documentation/devicetree/bindings/power/supply/mitsumi,mm8013.yaml
-index 6865640..e3ce29a 100644
+index 6865640cb..e3ce29ad0 100644
 --- a/Documentation/devicetree/bindings/power/supply/mitsumi,mm8013.yaml
 +++ b/Documentation/devicetree/bindings/power/supply/mitsumi,mm8013.yaml
 @@ -19,6 +19,15 @@ properties:

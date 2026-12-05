@@ -30,7 +30,7 @@ which is voltage level 5 with memory level 8 in the LPDDR5X table.
  1 file changed, 109 insertions(+)
 
 diff --git a/drivers/soc/mediatek/mtk-dvfsrc.c b/drivers/soc/mediatek/mtk-dvfsrc.c
-index 548a28f50..bc56a5c27 100644
+index e8cdee8ae..076f8a9e9 100644
 --- a/drivers/soc/mediatek/mtk-dvfsrc.c
 +++ b/drivers/soc/mediatek/mtk-dvfsrc.c
 @@ -24,6 +24,8 @@

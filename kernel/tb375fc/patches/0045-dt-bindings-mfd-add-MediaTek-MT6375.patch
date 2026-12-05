@@ -17,7 +17,7 @@ must close first and open last, which vbus-switch-supply describes.
 
 diff --git a/Documentation/devicetree/bindings/mfd/mediatek,mt6375.yaml b/Documentation/devicetree/bindings/mfd/mediatek,mt6375.yaml
 new file mode 100644
-index 0000000..7906f28
+index 000000000..7906f2810
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/mfd/mediatek,mt6375.yaml
 @@ -0,0 +1,56 @@
@@ -79,7 +79,7 @@ index 0000000..7906f28
 +    };
 diff --git a/Documentation/devicetree/bindings/power/supply/mediatek,mt6375-charger.yaml b/Documentation/devicetree/bindings/power/supply/mediatek,mt6375-charger.yaml
 new file mode 100644
-index 0000000..e0a221e
+index 000000000..e0a221ef5
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/power/supply/mediatek,mt6375-charger.yaml
 @@ -0,0 +1,42 @@

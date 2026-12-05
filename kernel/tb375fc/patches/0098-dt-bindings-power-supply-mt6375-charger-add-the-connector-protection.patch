@@ -10,7 +10,7 @@ by the name of its thermal zone, and the GPIO.
  1 file changed, 13 insertions(+)
 
 diff --git a/Documentation/devicetree/bindings/power/supply/mediatek,mt6375-charger.yaml b/Documentation/devicetree/bindings/power/supply/mediatek,mt6375-charger.yaml
-index 0b149d87a0b14e904ac3dc76862579c5c73c4965..4eba260a2770b894b01544ae9e86021ae33586ed 100644
+index 0b149d87a..4eba260a2 100644
 --- a/Documentation/devicetree/bindings/power/supply/mediatek,mt6375-charger.yaml
 +++ b/Documentation/devicetree/bindings/power/supply/mediatek,mt6375-charger.yaml
 @@ -39,6 +39,19 @@ properties:

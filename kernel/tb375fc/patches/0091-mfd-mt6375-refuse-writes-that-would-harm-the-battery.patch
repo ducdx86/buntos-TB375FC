@@ -18,7 +18,7 @@ stay out for now.
  1 file changed, 65 insertions(+), 6 deletions(-)
 
 diff --git a/drivers/mfd/mt6375.c b/drivers/mfd/mt6375.c
-index 3b850bb..d549011 100644
+index 3b850bbd9..d54901130 100644
 --- a/drivers/mfd/mt6375.c
 +++ b/drivers/mfd/mt6375.c
 @@ -9,7 +9,8 @@

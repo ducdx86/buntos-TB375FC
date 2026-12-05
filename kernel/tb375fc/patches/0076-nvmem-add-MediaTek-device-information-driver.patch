@@ -23,10 +23,10 @@ must not turn into calibration read from what is behind it.
  3 files changed, 131 insertions(+)
 
 diff --git a/drivers/nvmem/Kconfig b/drivers/nvmem/Kconfig
-index 74ddbd0..bcf69eb 100644
+index c36c2a4c2..457fb5ad6 100644
 --- a/drivers/nvmem/Kconfig
 +++ b/drivers/nvmem/Kconfig
-@@ -216,6 +216,18 @@ config NVMEM_MICROCHIP_OTPC
+@@ -317,6 +317,18 @@ config NVMEM_MICROCHIP_OTPC
  	  This driver enable the OTP controller available on Microchip SAMA7G5
  	  SoCs. It controls the access to the OTP memory connected to it.
  
@@ -46,10 +46,10 @@ index 74ddbd0..bcf69eb 100644
  	tristate "Mediatek SoCs EFUSE support"
  	depends on ARCH_MEDIATEK || COMPILE_TEST
 diff --git a/drivers/nvmem/Makefile b/drivers/nvmem/Makefile
-index 7252b8e..32b7574 100644
+index 2bbfb9ff1..59c33ee2b 100644
 --- a/drivers/nvmem/Makefile
 +++ b/drivers/nvmem/Makefile
-@@ -46,6 +46,8 @@ obj-$(CONFIG_NVMEM_MESON_MX_EFUSE)	+= nvmem_meson_mx_efuse.o
+@@ -53,6 +53,8 @@ obj-$(CONFIG_NVMEM_MESON_MX_EFUSE)	+= nvmem_meson_mx_efuse.o
  nvmem_meson_mx_efuse-y			:= meson-mx-efuse.o
  obj-$(CONFIG_NVMEM_MICROCHIP_OTPC)	+= nvmem-microchip-otpc.o
  nvmem-microchip-otpc-y			:= microchip-otpc.o
@@ -60,7 +60,7 @@ index 7252b8e..32b7574 100644
  obj-$(CONFIG_NVMEM_MXS_OCOTP)		+= nvmem-mxs-ocotp.o
 diff --git a/drivers/nvmem/mtk-devinfo.c b/drivers/nvmem/mtk-devinfo.c
 new file mode 100644
-index 0000000..7ef9bc9
+index 000000000..7ef9bc93a
 --- /dev/null
 +++ b/drivers/nvmem/mtk-devinfo.c
 @@ -0,0 +1,117 @@

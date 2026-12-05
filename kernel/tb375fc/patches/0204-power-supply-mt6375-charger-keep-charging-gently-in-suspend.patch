@@ -41,6 +41,7 @@ and a wake that leaves the screen dark. That is left for later.
  1 file changed, 137 insertions(+), 14 deletions(-)
 
 diff --git a/drivers/power/supply/mt6375-charger.c b/drivers/power/supply/mt6375-charger.c
+index f2e755431..733cd9aa7 100644
 --- a/drivers/power/supply/mt6375-charger.c
 +++ b/drivers/power/supply/mt6375-charger.c
 @@ -13,7 +13,9 @@

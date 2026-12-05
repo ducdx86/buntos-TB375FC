@@ -8,6 +8,7 @@ whose PMIC long press only resets.
  1 file changed, 6 insertions(+)
 
 diff --git a/Documentation/devicetree/bindings/input/mediatek,pmic-keys.yaml b/Documentation/devicetree/bindings/input/mediatek,pmic-keys.yaml
+index 01007756e..8bc61e61e 100644
 --- a/Documentation/devicetree/bindings/input/mediatek,pmic-keys.yaml
 +++ b/Documentation/devicetree/bindings/input/mediatek,pmic-keys.yaml
 @@ -58,6 +58,12 @@ properties:

@@ -50,7 +50,7 @@ vendor driver, and a register model in QEMU has been through it.
  2 files changed, 720 insertions(+), 56 deletions(-)
 
 diff --git a/drivers/gpu/drm/mediatek/mtk_disp_drv.h b/drivers/gpu/drm/mediatek/mtk_disp_drv.h
-index 5a823de07cdef3eedf2ebaf4597f3d944630b199..7f6f42d7ce64fc028b6dbaf0c129b95c3ed66847 100644
+index 5a823de07..7f6f42d7c 100644
 --- a/drivers/gpu/drm/mediatek/mtk_disp_drv.h
 +++ b/drivers/gpu/drm/mediatek/mtk_disp_drv.h
 @@ -58,6 +58,7 @@ void mtk_dsi_ddp_start(struct device *dev);
@@ -62,7 +62,7 @@ index 5a823de07cdef3eedf2ebaf4597f3d944630b199..7f6f42d7ce64fc028b6dbaf0c129b95c
  int mtk_gamma_clk_enable(struct device *dev);
  void mtk_gamma_clk_disable(struct device *dev);
 diff --git a/drivers/gpu/drm/mediatek/mtk_dsi.c b/drivers/gpu/drm/mediatek/mtk_dsi.c
-index 61cbd45a092b0747782eb6ec0f4dad1ec42ee53c..1041e8d4a74db0272328e16e6c90218247baf785 100644
+index 103e63e4b..babf45b43 100644
 --- a/drivers/gpu/drm/mediatek/mtk_dsi.c
 +++ b/drivers/gpu/drm/mediatek/mtk_dsi.c
 @@ -12,6 +12,7 @@
@@ -687,7 +687,7 @@ index 61cbd45a092b0747782eb6ec0f4dad1ec42ee53c..1041e8d4a74db0272328e16e6c902182
  	mtk_dsi_ps_control(dsi, true);
  	mtk_dsi_set_vm_cmd(dsi);
  	ret = mtk_dsi_config_vdo_timing(dsi);
-@@ -852,6 +1244,9 @@ err_disable_engine_clk:
+@@ -852,6 +1244,9 @@ static int mtk_dsi_poweron(struct mtk_dsi *dsi)
  	clk_disable_unprepare(dsi->engine_clk);
  err_phy_power_off:
  	phy_power_off(dsi->phy);
@@ -697,7 +697,7 @@ index 61cbd45a092b0747782eb6ec0f4dad1ec42ee53c..1041e8d4a74db0272328e16e6c902182
  err_refcount:
  	dsi->refcount--;
  	return ret;
-@@ -859,6 +1254,10 @@ err_refcount:
+@@ -859,6 +1254,10 @@ static int mtk_dsi_poweron(struct mtk_dsi *dsi)
  
  static void mtk_dsi_poweroff(struct mtk_dsi *dsi)
  {

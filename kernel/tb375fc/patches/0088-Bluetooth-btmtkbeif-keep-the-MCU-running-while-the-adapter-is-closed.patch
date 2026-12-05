@@ -36,6 +36,7 @@ or closed.
  1 file changed, 44 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/bluetooth/btmtkbeif.c b/drivers/bluetooth/btmtkbeif.c
+index ed4d9cb59..4f30bcba3 100644
 --- a/drivers/bluetooth/btmtkbeif.c
 +++ b/drivers/bluetooth/btmtkbeif.c
 @@ -251,6 +251,9 @@ struct btmtkbeif_dev {

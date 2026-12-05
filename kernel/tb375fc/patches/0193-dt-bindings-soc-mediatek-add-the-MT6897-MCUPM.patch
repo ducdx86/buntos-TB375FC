@@ -5,6 +5,7 @@ Describe the part of MCUPM's memory that the kernel writes its time base to.
 ---
 diff --git a/Documentation/devicetree/bindings/soc/mediatek/mediatek,mt6897-mcupm.yaml b/Documentation/devicetree/bindings/soc/mediatek/mediatek,mt6897-mcupm.yaml
 new file mode 100644
+index 000000000..714260734
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/soc/mediatek/mediatek,mt6897-mcupm.yaml
 @@ -0,0 +1,42 @@

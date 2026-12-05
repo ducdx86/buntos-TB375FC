@@ -24,9 +24,10 @@ With this change the same device reads 510000 with status Charging and
 
 ---
 diff --git a/drivers/power/supply/mm8013.c b/drivers/power/supply/mm8013.c
+index 8a7d6a931..eadf4f895 100644
 --- a/drivers/power/supply/mm8013.c
 +++ b/drivers/power/supply/mm8013.c
-@@ -147,7 +147,7 @@
+@@ -147,7 +147,7 @@ static int mm8013_get_property(struct power_supply *psy,
  		if (ret < 0)
  			return ret;
  

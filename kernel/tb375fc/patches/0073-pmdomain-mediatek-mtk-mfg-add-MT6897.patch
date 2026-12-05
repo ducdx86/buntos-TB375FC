@@ -72,7 +72,7 @@ driver doesn't, as on MT8196, and only reads it once.
  1 file changed, 326 insertions(+), 32 deletions(-)
 
 diff --git a/drivers/pmdomain/mediatek/mtk-mfg-pmdomain.c b/drivers/pmdomain/mediatek/mtk-mfg-pmdomain.c
-index 9a8a38d..c1df0b1 100644
+index 1417ffc22..a57933adf 100644
 --- a/drivers/pmdomain/mediatek/mtk-mfg-pmdomain.c
 +++ b/drivers/pmdomain/mediatek/mtk-mfg-pmdomain.c
 @@ -9,6 +9,7 @@
@@ -171,8 +171,8 @@ index 9a8a38d..c1df0b1 100644
 +	return readl(mfg->shared_mem + mfg->variant->reg_freq_gpu) * HZ_PER_KHZ;
  }
  
- static int mtk_mfg_determine_rate(struct clk_hw *hw,
-@@ -334,7 +383,7 @@ static unsigned long mtk_mfg_recalc_rate_stack(struct clk_hw *hw,
+ static unsigned long mtk_mfg_recalc_rate_stack(struct clk_hw *hw,
+@@ -315,7 +364,7 @@ static unsigned long mtk_mfg_recalc_rate_stack(struct clk_hw *hw,
  {
  	struct mtk_mfg *mfg = container_of(hw, struct mtk_mfg, clk_stack_hw);
  
@@ -181,7 +181,7 @@ index 9a8a38d..c1df0b1 100644
  }
  
  static const struct clk_ops mtk_mfg_clk_gpu_ops = {
-@@ -359,12 +408,34 @@ static const struct clk_init_data mtk_mfg_clk_stack_init = {
+@@ -340,12 +389,34 @@ static const struct clk_init_data mtk_mfg_clk_stack_init = {
  	.flags = CLK_GET_RATE_NOCACHE,
  };
  
@@ -216,7 +216,7 @@ index 9a8a38d..c1df0b1 100644
  	/*
  	 * If MFG is already on from e.g. the bootloader, skip doing the
  	 * power-on sequence, as it wouldn't work without powering it off first.
-@@ -421,6 +492,9 @@ static int mtk_mfg_eb_off(struct mtk_mfg *mfg)
+@@ -402,6 +473,9 @@ static int mtk_mfg_eb_off(struct mtk_mfg *mfg)
  	u32 val;
  	int ret;
  
@@ -226,7 +226,7 @@ index 9a8a38d..c1df0b1 100644
  	ret = mbox_send_message(mfg->slp_mbox->ch, &msg);
  	if (ret < 0) {
  		dev_err(dev, "Cannot send sleep command: %pe\n", ERR_PTR(ret));
-@@ -439,6 +513,28 @@ static int mtk_mfg_eb_off(struct mtk_mfg *mfg)
+@@ -420,6 +494,28 @@ static int mtk_mfg_eb_off(struct mtk_mfg *mfg)
  	return 0;
  }
  
@@ -255,7 +255,7 @@ index 9a8a38d..c1df0b1 100644
  /**
   * mtk_mfg_send_ipi - synchronously send an IPI message on the gpufreq channel
   * @mfg: pointer to this driver instance's private &struct mtk_mfg
-@@ -456,6 +552,17 @@ static int mtk_mfg_send_ipi(struct mtk_mfg *mfg, struct mtk_mfg_ipi_msg *msg)
+@@ -437,6 +533,17 @@ static int mtk_mfg_send_ipi(struct mtk_mfg *mfg, struct mtk_mfg_ipi_msg *msg)
  	unsigned long wait;
  	int ret;
  
@@ -273,7 +273,7 @@ index 9a8a38d..c1df0b1 100644
  	msg->magic = mfg->ipi_magic;
  
  	ret = mbox_send_message(mfg->gf_mbox->ch, msg);
-@@ -464,9 +571,16 @@ static int mtk_mfg_send_ipi(struct mtk_mfg *mfg, struct mtk_mfg_ipi_msg *msg)
+@@ -445,9 +552,16 @@ static int mtk_mfg_send_ipi(struct mtk_mfg *mfg, struct mtk_mfg_ipi_msg *msg)
  		return ret;
  	}
  
@@ -292,7 +292,7 @@ index 9a8a38d..c1df0b1 100644
  
  	msg = mfg->gf_mbox->rx_data;
  
-@@ -506,11 +620,16 @@ static int mtk_mfg_init_shared_mem(struct mtk_mfg *mfg)
+@@ -487,11 +601,16 @@ static int mtk_mfg_init_shared_mem(struct mtk_mfg *mfg)
  static int mtk_mfg_power_control(struct mtk_mfg *mfg, bool enabled)
  {
  	struct mtk_mfg_ipi_msg msg = {};
@@ -310,7 +310,7 @@ index 9a8a38d..c1df0b1 100644
  }
  
  static int mtk_mfg_set_oppidx(struct mtk_mfg *mfg, unsigned int opp_idx)
-@@ -521,9 +640,15 @@ static int mtk_mfg_set_oppidx(struct mtk_mfg *mfg, unsigned int opp_idx)
+@@ -502,9 +621,15 @@ static int mtk_mfg_set_oppidx(struct mtk_mfg *mfg, unsigned int opp_idx)
  	if (opp_idx >= mfg->num_gpu_opps)
  		return -EINVAL;
  
@@ -329,7 +329,7 @@ index 9a8a38d..c1df0b1 100644
  
  	ret = mtk_mfg_send_ipi(mfg, &msg);
  	if (ret) {
-@@ -569,8 +694,8 @@ static int mtk_mfg_read_opp_tables(struct mtk_mfg *mfg)
+@@ -550,8 +675,8 @@ static int mtk_mfg_read_opp_tables(struct mtk_mfg *mfg)
  	}
  
  	for (i = 0; i < mfg->num_gpu_opps; i++) {
@@ -340,7 +340,7 @@ index 9a8a38d..c1df0b1 100644
  		if (mem_is_zero(&e, sizeof(e))) {
  			dev_err(dev, "ran into an empty GPU OPP at index %u\n",
  				i);
-@@ -584,8 +709,8 @@ static int mtk_mfg_read_opp_tables(struct mtk_mfg *mfg)
+@@ -565,8 +690,8 @@ static int mtk_mfg_read_opp_tables(struct mtk_mfg *mfg)
  	}
  
  	for (i = 0; i < mfg->num_stack_opps; i++) {
@@ -351,7 +351,7 @@ index 9a8a38d..c1df0b1 100644
  		if (mem_is_zero(&e, sizeof(e))) {
  			dev_err(dev, "ran into an empty Stack OPP at index %u\n",
  				i);
-@@ -640,9 +765,136 @@ static const struct mtk_mfg_variant mtk_mfg_mt8196_variant = {
+@@ -621,9 +746,136 @@ static const struct mtk_mfg_variant mtk_mfg_mt8196_variant = {
  	.regulator_names = mtk_mfg_mt8196_regulators,
  	.num_regulators = ARRAY_SIZE(mtk_mfg_mt8196_regulators),
  	.turbo_below = 7,
@@ -488,7 +488,7 @@ index 9a8a38d..c1df0b1 100644
  static void mtk_mfg_mbox_rx_callback(struct mbox_client *cl, void *mssg)
  {
  	struct mtk_mfg_mbox *mb = container_of(cl, struct mtk_mfg_mbox, cl);
-@@ -738,12 +990,20 @@ static int mtk_mfg_power_on(struct generic_pm_domain *pd)
+@@ -719,12 +971,20 @@ static int mtk_mfg_power_on(struct generic_pm_domain *pd)
  	if (ret)
  		goto err_disable_clks;
  
@@ -510,7 +510,7 @@ index 9a8a38d..c1df0b1 100644
  	/* Don't try to set a OPP in probe before OPPs have been read from EB */
  	if (mfg->gpu_opps) {
  		/* The aforementioned deferred setting of pmdomain's state */
-@@ -912,7 +1172,7 @@ static int mtk_mfg_init_nvmem_provider(struct mtk_mfg *mfg)
+@@ -893,7 +1153,7 @@ static int mtk_mfg_init_nvmem_provider(struct mtk_mfg *mfg)
  		return dev_err_probe(dev, PTR_ERR(nvdev), "Couldn't register nvmem provider\n");
  
  	cell.name = "shader-present";
@@ -519,7 +519,7 @@ index 9a8a38d..c1df0b1 100644
  	cell.bytes = 4;
  	cell.np = of_get_child_by_name(dev->of_node, cell.name);
  
-@@ -949,15 +1209,17 @@ static int mtk_mfg_probe(struct platform_device *pdev)
+@@ -930,15 +1190,17 @@ static int mtk_mfg_probe(struct platform_device *pdev)
  		return dev_err_probe(dev, PTR_ERR(mfg->gpr),
  				     "Couldn't retrieve GPR MMIO registers\n");
  
@@ -545,7 +545,7 @@ index 9a8a38d..c1df0b1 100644
  
  	mfg->gpu_clks = devm_kcalloc(dev, data->num_clks, sizeof(*mfg->gpu_clks),
  				     GFP_KERNEL);
-@@ -983,9 +1245,15 @@ static int mtk_mfg_probe(struct platform_device *pdev)
+@@ -964,9 +1226,15 @@ static int mtk_mfg_probe(struct platform_device *pdev)
  	if (ret)
  		return dev_err_probe(dev, ret, "Couldn't get GPU regulators\n");
  
@@ -564,7 +564,7 @@ index 9a8a38d..c1df0b1 100644
  
  	mfg->shared_mem = devm_ioremap(dev, res.start, resource_size(&res));
  	if (!mfg->shared_mem)
-@@ -1006,8 +1274,17 @@ static int mtk_mfg_probe(struct platform_device *pdev)
+@@ -987,8 +1255,17 @@ static int mtk_mfg_probe(struct platform_device *pdev)
  	mfg->pd.power_on = mtk_mfg_power_on;
  	mfg->pd.set_performance_state = mtk_mfg_set_performance;
  	mfg->pd.flags = GENPD_FLAG_OPP_TABLE_FW;
@@ -583,7 +583,7 @@ index 9a8a38d..c1df0b1 100644
  	if (ret)
  		return dev_err_probe(dev, ret, "Failed to initialise power domain\n");
  
-@@ -1017,12 +1294,17 @@ static int mtk_mfg_probe(struct platform_device *pdev)
+@@ -998,12 +1275,17 @@ static int mtk_mfg_probe(struct platform_device *pdev)
  		goto err_remove_genpd;
  	}
  
@@ -605,7 +605,7 @@ index 9a8a38d..c1df0b1 100644
  	ret = mtk_mfg_init_shared_mem(mfg);
  	if (ret) {
  		dev_err_probe(dev, ret, "Couldn't initialize EB shared memory\n");
-@@ -1035,6 +1317,12 @@ static int mtk_mfg_probe(struct platform_device *pdev)
+@@ -1016,6 +1298,12 @@ static int mtk_mfg_probe(struct platform_device *pdev)
  		goto err_power_off;
  	}
  
@@ -618,7 +618,7 @@ index 9a8a38d..c1df0b1 100644
  	ret = mtk_mfg_init_clk_provider(mfg);
  	if (ret)
  		goto err_power_off;
-@@ -1052,7 +1340,8 @@ static int mtk_mfg_probe(struct platform_device *pdev)
+@@ -1033,7 +1321,8 @@ static int mtk_mfg_probe(struct platform_device *pdev)
  	return 0;
  
  err_power_off:
@@ -628,7 +628,7 @@ index 9a8a38d..c1df0b1 100644
  err_free_mbox:
  	mbox_free_channel(mfg->slp_mbox->ch);
  	mfg->slp_mbox->ch = NULL;
-@@ -1065,6 +1354,7 @@ err_remove_genpd:
+@@ -1046,6 +1335,7 @@ static int mtk_mfg_probe(struct platform_device *pdev)
  }
  
  static const struct of_device_id mtk_mfg_of_match[] = {
@@ -636,7 +636,7 @@ index 9a8a38d..c1df0b1 100644
  	{ .compatible = "mediatek,mt8196-gpufreq", .data = &mtk_mfg_mt8196_variant },
  	{}
  };
-@@ -1074,8 +1364,12 @@ static void mtk_mfg_remove(struct platform_device *pdev)
+@@ -1055,8 +1345,12 @@ static void mtk_mfg_remove(struct platform_device *pdev)
  {
  	struct mtk_mfg *mfg = dev_get_drvdata(&pdev->dev);
  

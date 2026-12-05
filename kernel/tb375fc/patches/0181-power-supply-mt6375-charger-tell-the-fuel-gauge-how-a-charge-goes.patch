@@ -16,7 +16,7 @@ temperature.
  1 file changed, 5 insertions(+)
 
 diff --git a/drivers/power/supply/mt6375-charger.c b/drivers/power/supply/mt6375-charger.c
-index 5fae6db..f2e7554 100644
+index 5fae6db41..f2e755431 100644
 --- a/drivers/power/supply/mt6375-charger.c
 +++ b/drivers/power/supply/mt6375-charger.c
 @@ -1865,6 +1865,9 @@ static int mt6375_chg_init_control(struct mt6375_chg *chg)

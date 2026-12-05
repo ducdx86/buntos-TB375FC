@@ -40,7 +40,7 @@ The aliases of the nodes tell the controllers apart.
  3 files changed, 602 insertions(+), 72 deletions(-)
 
 diff --git a/drivers/gpu/drm/mediatek/mtk_crtc.c b/drivers/gpu/drm/mediatek/mtk_crtc.c
-index 5cdfdd9017603b8e57e11f79a26527ce361ec23c..34362414d5d901e75badb9704bbf80b1310c5b19 100644
+index 5cdfdd901..34362414d 100644
 --- a/drivers/gpu/drm/mediatek/mtk_crtc.c
 +++ b/drivers/gpu/drm/mediatek/mtk_crtc.c
 @@ -16,6 +16,7 @@
@@ -129,7 +129,7 @@ index 5cdfdd9017603b8e57e11f79a26527ce361ec23c..34362414d5d901e75badb9704bbf80b1
  #if IS_REACHABLE(CONFIG_MTK_CMDQ)
  	if (mtk_crtc->cmdq_client.chan) {
  		cmdq_pkt_destroy(&mtk_crtc->cmdq_client, &mtk_crtc->cmdq_handle);
-@@ -339,14 +391,222 @@ ddp_cmdq_cb_out:
+@@ -339,14 +391,222 @@ static void ddp_cmdq_cb(struct mbox_client *cl, void *mssg)
  }
  #endif
  
@@ -556,7 +556,7 @@ index 5cdfdd9017603b8e57e11f79a26527ce361ec23c..34362414d5d901e75badb9704bbf80b1
  			if (!cmdq_handle)
  				plane_state->pending.async_config = false;
  		}
-@@ -664,12 +930,39 @@ update_config_out:
+@@ -664,12 +930,39 @@ static void mtk_crtc_update_config(struct mtk_crtc *mtk_crtc, bool needs_vblank)
  	mutex_unlock(&mtk_crtc->hw_lock);
  }
  
@@ -765,7 +765,7 @@ index 5cdfdd9017603b8e57e11f79a26527ce361ec23c..34362414d5d901e75badb9704bbf80b1
  		drm_mode_crtc_set_gamma_size(&mtk_crtc->base, gamma_lut_size);
  	drm_crtc_enable_color_mgmt(&mtk_crtc->base, 0, has_ctm, gamma_lut_size);
 diff --git a/drivers/gpu/drm/mediatek/mtk_drm_drv.c b/drivers/gpu/drm/mediatek/mtk_drm_drv.c
-index f39acc073c141c0a10f3ea105ba72970db9f48c0..09683d07090e91e3e03fbbaf344e9e47fb4af89a 100644
+index f39acc073..09683d070 100644
 --- a/drivers/gpu/drm/mediatek/mtk_drm_drv.c
 +++ b/drivers/gpu/drm/mediatek/mtk_drm_drv.c
 @@ -231,6 +231,36 @@ static const unsigned int mt8195_mtk_ddp_ext[] = {
@@ -928,7 +928,7 @@ index f39acc073c141c0a10f3ea105ba72970db9f48c0..09683d07090e91e3e03fbbaf344e9e47
  		return 0;
  	}
  
-@@ -679,6 +792,7 @@ err_free:
+@@ -679,6 +792,7 @@ static int mtk_drm_bind(struct device *dev)
  		private->all_drm_private[i]->drm = NULL;
  err_put_dev:
  	put_device(private->mutex_dev);
@@ -1007,7 +1007,7 @@ index f39acc073c141c0a10f3ea105ba72970db9f48c0..09683d07090e91e3e03fbbaf344e9e47
  			if (id < 0 || id == private->data->mmsys_id) {
  				private->mutex_node = of_node_get(node);
  				dev_dbg(dev, "get mutex for mmsys %d", private->data->mmsys_id);
-@@ -1216,6 +1352,10 @@ err_node:
+@@ -1216,6 +1352,10 @@ static int mtk_drm_probe(struct platform_device *pdev)
  	of_node_put(private->mutex_node);
  	for (i = 0; i < DDP_COMPONENT_DRM_ID_MAX; i++)
  		of_node_put(private->comp_node[i]);
@@ -1030,7 +1030,7 @@ index f39acc073c141c0a10f3ea105ba72970db9f48c0..09683d07090e91e3e03fbbaf344e9e47
  
  static void mtk_drm_shutdown(struct platform_device *pdev)
 diff --git a/drivers/gpu/drm/mediatek/mtk_drm_drv.h b/drivers/gpu/drm/mediatek/mtk_drm_drv.h
-index 43aac2d956e7793e620b6ce463fdf3accd3ca0ae..f20d1bb7ace114ac00875bbe0b56be964fb21b8a 100644
+index 43aac2d95..f20d1bb7a 100644
 --- a/drivers/gpu/drm/mediatek/mtk_drm_drv.h
 +++ b/drivers/gpu/drm/mediatek/mtk_drm_drv.h
 @@ -33,9 +33,23 @@ struct mtk_drm_route {

@@ -8,7 +8,7 @@ syscons.
 
 ---
 diff --git a/Documentation/devicetree/bindings/mfd/mediatek,mt8195-scpsys.yaml b/Documentation/devicetree/bindings/mfd/mediatek,mt8195-scpsys.yaml
-index 4cafa3819..f9535c782 100644
+index 9f073d0c2..106dbbabb 100644
 --- a/Documentation/devicetree/bindings/mfd/mediatek,mt8195-scpsys.yaml
 +++ b/Documentation/devicetree/bindings/mfd/mediatek,mt8195-scpsys.yaml
 @@ -21,6 +21,7 @@ properties:
@@ -20,24 +20,21 @@ index 4cafa3819..f9535c782 100644
            - mediatek,mt8173-scpsys
            - mediatek,mt8183-scpsys
 diff --git a/Documentation/devicetree/bindings/mfd/syscon.yaml b/Documentation/devicetree/bindings/mfd/syscon.yaml
-index 169e8d100..108bf8add 100644
+index ee4225b49..a4e21a57f 100644
 --- a/Documentation/devicetree/bindings/mfd/syscon.yaml
 +++ b/Documentation/devicetree/bindings/mfd/syscon.yaml
-@@ -87,6 +87,8 @@ select:
-           - mediatek,mt2712-pctl-a-syscfg
-           - mediatek,mt6397-pctl-pmic-syscfg
+@@ -87,6 +87,8 @@ properties:
+               - mediatek,mt6397-pctl-pmic-syscfg
+               - mediatek,mt7981-topmisc
            - mediatek,mt6897-hwv
 +          - mediatek,mt6897-ifr-bus
 +          - mediatek,mt6897-vlpcfg-bus
-           - mediatek,mt7981-topmisc
-           - mediatek,mt7988-topmisc
-           - mediatek,mt8135-pctl-a-syscfg
-@@ -201,6 +203,8 @@ properties:
-               - mediatek,mt2712-pctl-a-syscfg
-               - mediatek,mt6397-pctl-pmic-syscfg
+               - mediatek,mt7988-topmisc
+               - mediatek,mt8135-pctl-a-syscfg
+               - mediatek,mt8135-pctl-b-syscfg
+@@ -172,3 +174,5 @@ examples:
+     };
+ ...
                - mediatek,mt6897-hwv
 +              - mediatek,mt6897-ifr-bus
 +              - mediatek,mt6897-vlpcfg-bus
-               - mediatek,mt7981-topmisc
-               - mediatek,mt7988-topmisc
-               - mediatek,mt8135-pctl-a-syscfg

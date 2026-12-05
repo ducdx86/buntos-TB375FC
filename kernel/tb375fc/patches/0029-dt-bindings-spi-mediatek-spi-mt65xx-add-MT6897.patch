@@ -16,7 +16,7 @@ software; the mainline driver uses neither, as on MT6991.
  1 file changed, 1 insertion(+)
 
 diff --git a/Documentation/devicetree/bindings/spi/mediatek,spi-mt65xx.yaml b/Documentation/devicetree/bindings/spi/mediatek,spi-mt65xx.yaml
-index 3bf3eb1..2a746b4 100644
+index 3bf3eb1f8..2a746b4fa 100644
 --- a/Documentation/devicetree/bindings/spi/mediatek,spi-mt65xx.yaml
 +++ b/Documentation/devicetree/bindings/spi/mediatek,spi-mt65xx.yaml
 @@ -41,6 +41,7 @@ properties:

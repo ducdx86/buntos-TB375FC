@@ -38,6 +38,7 @@ time with the new layers loaded, and the broken frames were gone.
  5 files changed, 139 insertions(+), 20 deletions(-)
 
 diff --git a/drivers/gpu/drm/mediatek/mtk_crtc.c b/drivers/gpu/drm/mediatek/mtk_crtc.c
+index 2b4ccb2fe..11ba81c61 100644
 --- a/drivers/gpu/drm/mediatek/mtk_crtc.c
 +++ b/drivers/gpu/drm/mediatek/mtk_crtc.c
 @@ -45,6 +45,8 @@
@@ -187,6 +188,7 @@ diff --git a/drivers/gpu/drm/mediatek/mtk_crtc.c b/drivers/gpu/drm/mediatek/mtk_
  	if (!mtk_crtc->second_pipe)
  		drm_crtc_wait_one_vblank(crtc);
 diff --git a/drivers/gpu/drm/mediatek/mtk_ddp_comp.c b/drivers/gpu/drm/mediatek/mtk_ddp_comp.c
+index 13aaf12ec..6892cdbec 100644
 --- a/drivers/gpu/drm/mediatek/mtk_ddp_comp.c
 +++ b/drivers/gpu/drm/mediatek/mtk_ddp_comp.c
 @@ -321,6 +321,7 @@ static const struct mtk_ddp_comp_funcs ddp_ovl = {
@@ -198,6 +200,7 @@ diff --git a/drivers/gpu/drm/mediatek/mtk_ddp_comp.c b/drivers/gpu/drm/mediatek/
  	.layer_nr = mtk_ovl_layer_nr,
  	.layer_check = mtk_ovl_layer_check,
 diff --git a/drivers/gpu/drm/mediatek/mtk_ddp_comp.h b/drivers/gpu/drm/mediatek/mtk_ddp_comp.h
+index 99bf1e101..600cdc50b 100644
 --- a/drivers/gpu/drm/mediatek/mtk_ddp_comp.h
 +++ b/drivers/gpu/drm/mediatek/mtk_ddp_comp.h
 @@ -66,6 +66,7 @@ struct mtk_ddp_comp_funcs {
@@ -225,6 +228,7 @@ diff --git a/drivers/gpu/drm/mediatek/mtk_ddp_comp.h b/drivers/gpu/drm/mediatek/
  {
  	if (comp->funcs && comp->funcs->is_afbc_supported)
 diff --git a/drivers/gpu/drm/mediatek/mtk_disp_drv.h b/drivers/gpu/drm/mediatek/mtk_disp_drv.h
+index 7f6f42d7c..1fbcadfb8 100644
 --- a/drivers/gpu/drm/mediatek/mtk_disp_drv.h
 +++ b/drivers/gpu/drm/mediatek/mtk_disp_drv.h
 @@ -112,6 +112,7 @@ void mtk_ovl_register_vblank_cb(struct device *dev,
@@ -236,6 +240,7 @@ diff --git a/drivers/gpu/drm/mediatek/mtk_disp_drv.h b/drivers/gpu/drm/mediatek/
  const u32 *mtk_ovl_get_formats(struct device *dev);
  size_t mtk_ovl_get_num_formats(struct device *dev);
 diff --git a/drivers/gpu/drm/mediatek/mtk_disp_ovl.c b/drivers/gpu/drm/mediatek/mtk_disp_ovl.c
+index fd7f7d4a8..0509df39b 100644
 --- a/drivers/gpu/drm/mediatek/mtk_disp_ovl.c
 +++ b/drivers/gpu/drm/mediatek/mtk_disp_ovl.c
 @@ -24,6 +24,7 @@

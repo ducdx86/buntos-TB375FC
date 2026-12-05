@@ -11,9 +11,10 @@ without a word until their side is powered.
  1 file changed, 24 insertions(+), 2 deletions(-)
 
 diff --git a/drivers/thermal/mediatek/lvts_thermal.c b/drivers/thermal/mediatek/lvts_thermal.c
+index eb349a711..09c288d0c 100644
 --- a/drivers/thermal/mediatek/lvts_thermal.c
 +++ b/drivers/thermal/mediatek/lvts_thermal.c
-@@ -188,6 +188,8 @@
+@@ -188,6 +188,8 @@ struct lvts_data {
  	 * only reads temperatures.
  	 */
  	bool fw_managed;
@@ -22,7 +23,7 @@ diff --git a/drivers/thermal/mediatek/lvts_thermal.c b/drivers/thermal/mediatek/
  	/* Sensors may be calibrated at high temperature, see LVTS_CALIB_HT */
  	bool high_temp_calib;
  	const u32 *conn_cmd;
-@@ -216,6 +218,8 @@
+@@ -216,6 +218,8 @@ struct lvts_sensor {
  	int golden_mc;
  	/* Only for fw_managed domains: the last reading could not be used */
  	bool fw_unusable;
@@ -31,7 +32,7 @@ diff --git a/drivers/thermal/mediatek/lvts_thermal.c b/drivers/thermal/mediatek/
  };
  
  struct lvts_ctrl {
-@@ -696,6 +700,11 @@
+@@ -696,6 +700,11 @@ static int lvts_fw_get_temp(struct thermal_zone_device *tz, int *temp)
  	u32 raw = readl(lvts_sensor->msr) & GENMASK(15, 0);
  	int t = INT_MIN;
  
@@ -43,7 +44,7 @@ diff --git a/drivers/thermal/mediatek/lvts_thermal.c b/drivers/thermal/mediatek/
  	if (raw)
  		t = (int)div_u64((u64)lvts_sensor->coeff << 14, raw) +
  		    lvts_sensor->golden_mc - lvts_sensor->coeff;
-@@ -1073,6 +1082,8 @@
+@@ -1073,6 +1082,8 @@ static int lvts_fw_sensors_init(struct device *dev, struct lvts_ctrl *lvts_ctrl,
  	u32 scale = ht ? LVTS_COEFF_CONST_HT_MT6897 : LVTS_COEFF_CONST_MT6897;
  	u32 nominal = ht ? LVTS_COUNT_R_HT_MT6897 : LVTS_COUNT_R_MT6897;
  	u32 delta = nominal / LVTS_COUNT_R_DELTA_MT6897;
@@ -52,7 +53,7 @@ diff --git a/drivers/thermal/mediatek/lvts_thermal.c b/drivers/thermal/mediatek/
  	int i, ret;
  
  	if (golden < golden_min || golden > golden_max)
-@@ -1085,7 +1096,9 @@
+@@ -1085,7 +1096,9 @@ static int lvts_fw_sensors_init(struct device *dev, struct lvts_ctrl *lvts_ctrl,
  		const char *problem = lvts_fw_sensor_problem(sensor);
  		u32 hw, count = 0;
  
@@ -63,7 +64,7 @@ diff --git a/drivers/thermal/mediatek/lvts_thermal.c b/drivers/thermal/mediatek/
  			return dev_err_probe(dev, -ENODATA, "Sensor %d: %s\n",
  					     sensor->dt_id, problem);
  
-@@ -1110,12 +1123,19 @@
+@@ -1110,7 +1123,7 @@ static int lvts_fw_sensors_init(struct device *dev, struct lvts_ctrl *lvts_ctrl,
  		 * the fuses may not be the right ones for this sensor.
  		 */
  		hw = readl(edata[i]);
@@ -72,19 +73,21 @@ diff --git a/drivers/thermal/mediatek/lvts_thermal.c b/drivers/thermal/mediatek/
  			dev_warn(dev, "sensor %d: fuse count %u, firmware has %u\n",
  				 sensor->dt_id, count, hw);
  
- 		dev_dbg(dev, "sensor %d: count %u, coefficient %d, MSR 0x%x\n",
+@@ -1118,6 +1131,13 @@ static int lvts_fw_sensors_init(struct device *dev, struct lvts_ctrl *lvts_ctrl,
  			sensor->dt_id, count, sensor->coeff, readl(sensor->msr));
-+	}
-+
+ 	}
+ 
 +	/* The GPU and APU sides have no clock until they are powered */
 +	if (off) {
 +		dev_info(dev, "controller at 0x%x has no clock for now\n",
 +			 ctrl_data->offset);
 +		return 0;
- 	}
- 
++	}
++
  	/* PROTCTL, PROTTC and MONINT tell whether a hardware reset is armed */
-@@ -2478,6 +2498,7 @@
+ 	dev_info(dev, "controller at 0x%x: %s calibration, golden %u, MONCTL0 0x%x, PROTCTL 0x%x, PROTTC 0x%x, MONINT 0x%x, ID 0x%x\n",
+ 		 ctrl_data->offset, ht ? "high temperature" : "normal", golden,
+@@ -2491,6 +2511,7 @@ static const struct lvts_data mt6897_lvts_apu_data = {
  	.num_lvts_ctrl	= ARRAY_SIZE(mt6897_lvts_apu_data_ctrl),
  	.num_cal_offsets = LVTS_NUM_CAL_OFFSETS_MT6897,
  	.fw_managed	= true,
@@ -92,7 +95,7 @@ diff --git a/drivers/thermal/mediatek/lvts_thermal.c b/drivers/thermal/mediatek/
  };
  
  static const struct lvts_data mt6897_lvts_gpu_data = {
-@@ -2485,6 +2506,7 @@
+@@ -2498,6 +2519,7 @@ static const struct lvts_data mt6897_lvts_gpu_data = {
  	.num_lvts_ctrl	= ARRAY_SIZE(mt6897_lvts_gpu_data_ctrl),
  	.num_cal_offsets = LVTS_NUM_CAL_OFFSETS_MT6897,
  	.fw_managed	= true,

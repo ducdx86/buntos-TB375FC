@@ -24,9 +24,10 @@ later, at the end of its link timeout. No false disconnection in 15 minutes
 of light use. An access point that goes away has not been tried.
 ---
 diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/init.c b/drivers/net/wireless/mediatek/mt76/mt7921/init.c
+index 7ab464bfc..bc4276369 100644
 --- a/drivers/net/wireless/mediatek/mt76/mt7921/init.c
 +++ b/drivers/net/wireless/mediatek/mt76/mt7921/init.c
-@@ -234,6 +234,13 @@
+@@ -234,6 +234,13 @@ int mt7921_register_device(struct mt792x_dev *dev)
  	if (ret)
  		return ret;
  

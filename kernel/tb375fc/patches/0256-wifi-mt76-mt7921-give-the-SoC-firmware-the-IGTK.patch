@@ -40,6 +40,7 @@ of these, with or without this. Not tried: IGTK rekey, roaming between APs,
 suspend and resume, BIP-GMAC and BIP-CMAC-256 (left with mac80211 alone).
 ---
 diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/mac.c b/drivers/net/wireless/mediatek/mt76/mt7921/mac.c
+index 5aa68cf4d..ad1714365 100644
 --- a/drivers/net/wireless/mediatek/mt76/mt7921/mac.c
 +++ b/drivers/net/wireless/mediatek/mt76/mt7921/mac.c
 @@ -248,6 +248,7 @@ mt7921_mac_fill_rx(struct mt792x_dev *dev, struct sk_buff *skb)
@@ -51,6 +52,7 @@ diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/mac.c b/drivers/net/wirel
  		status->flag |= RX_FLAG_DECRYPTED;
  		status->flag |= RX_FLAG_IV_STRIPPED;
 diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/main.c b/drivers/net/wireless/mediatek/mt76/mt7921/main.c
+index d74c3479b..edef27a6d 100644
 --- a/drivers/net/wireless/mediatek/mt76/mt7921/main.c
 +++ b/drivers/net/wireless/mediatek/mt76/mt7921/main.c
 @@ -564,6 +564,19 @@ static int mt7921_set_key(struct ieee80211_hw *hw, enum set_key_cmd cmd,
@@ -74,6 +76,7 @@ diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/main.c b/drivers/net/wire
  			mt76_wcid_key_setup(&dev->mt76, wcid, key);
  		goto out;
 diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc_mcu.c b/drivers/net/wireless/mediatek/mt76/mt7921/soc_mcu.c
+index a90e8f454..469b47e03 100644
 --- a/drivers/net/wireless/mediatek/mt76/mt7921/soc_mcu.c
 +++ b/drivers/net/wireless/mediatek/mt76/mt7921/soc_mcu.c
 @@ -72,6 +72,9 @@

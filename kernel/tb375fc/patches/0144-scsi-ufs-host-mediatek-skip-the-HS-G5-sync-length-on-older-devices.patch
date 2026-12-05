@@ -15,9 +15,10 @@ use that gear.
  1 file changed, 4 insertions(+)
 
 diff --git a/drivers/ufs/host/ufs-mediatek.c b/drivers/ufs/host/ufs-mediatek.c
+index d05a987d7..2eb157e19 100644
 --- a/drivers/ufs/host/ufs-mediatek.c
 +++ b/drivers/ufs/host/ufs-mediatek.c
-@@ -1388,6 +1388,10 @@
+@@ -1388,6 +1388,10 @@ static void ufs_mtk_adjust_sync_length(struct ufs_hba *hba)
  	};
  
  	cnt = sizeof(pa_min_sync_length) / sizeof(struct attr_min);

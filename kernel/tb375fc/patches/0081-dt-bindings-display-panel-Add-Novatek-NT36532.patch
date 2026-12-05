@@ -19,7 +19,7 @@ Link: https://patch.msgid.link/20260804073920.85191-1-junjie.cao@linux.dev
 
 diff --git a/Documentation/devicetree/bindings/display/panel/novatek,nt36532.yaml b/Documentation/devicetree/bindings/display/panel/novatek,nt36532.yaml
 new file mode 100644
-index 00000000000000..c1ab793dd718d0
+index 000000000..c1ab793dd
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/display/panel/novatek,nt36532.yaml
 @@ -0,0 +1,83 @@

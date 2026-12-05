@@ -8,9 +8,10 @@ of the stock kernel of the Lenovo TB375FC has the same values for both.
  1 file changed, 1 insertion(+)
 
 diff --git a/Documentation/devicetree/bindings/pwm/mediatek,pwm-disp.yaml b/Documentation/devicetree/bindings/pwm/mediatek,pwm-disp.yaml
+index 68ef30414..e18c0d46a 100644
 --- a/Documentation/devicetree/bindings/pwm/mediatek,pwm-disp.yaml
 +++ b/Documentation/devicetree/bindings/pwm/mediatek,pwm-disp.yaml
-@@ -27,6 +27,7 @@
+@@ -28,6 +28,7 @@ properties:
        - items:
            - enum:
                - mediatek,mt6893-disp-pwm

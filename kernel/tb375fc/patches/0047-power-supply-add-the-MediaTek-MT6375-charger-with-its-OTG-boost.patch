@@ -33,7 +33,7 @@ driver.
  3 files changed, 307 insertions(+)
 
 diff --git a/drivers/power/supply/Kconfig b/drivers/power/supply/Kconfig
-index f0ede1c..923298b 100644
+index b89ef40df..fc31700aa 100644
 --- a/drivers/power/supply/Kconfig
 +++ b/drivers/power/supply/Kconfig
 @@ -731,6 +731,18 @@ config CHARGER_MT6370
@@ -56,7 +56,7 @@ index f0ede1c..923298b 100644
  	tristate "Qualcomm Switch-Mode Battery Charger and Boost"
  	depends on MFD_SPMI_PMIC || COMPILE_TEST
 diff --git a/drivers/power/supply/Makefile b/drivers/power/supply/Makefile
-index 31fe4a1..8ed8042 100644
+index f3c0d1006..1dd9dc860 100644
 --- a/drivers/power/supply/Makefile
 +++ b/drivers/power/supply/Makefile
 @@ -94,6 +94,7 @@ obj-$(CONFIG_CHARGER_MAX8998)	+= max8998_charger.o
@@ -69,7 +69,7 @@ index 31fe4a1..8ed8042 100644
  obj-$(CONFIG_CHARGER_PM8916_LBC)	+= pm8916_lbc.o
 diff --git a/drivers/power/supply/mt6375-charger.c b/drivers/power/supply/mt6375-charger.c
 new file mode 100644
-index 0000000..8791906
+index 000000000..8791906ac
 --- /dev/null
 +++ b/drivers/power/supply/mt6375-charger.c
 @@ -0,0 +1,294 @@

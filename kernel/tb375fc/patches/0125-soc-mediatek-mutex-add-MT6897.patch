@@ -26,7 +26,7 @@ also writes MUTEX_CFG like the vendor and the bootloader do.
  2 files changed, 170 insertions(+), 5 deletions(-)
 
 diff --git a/drivers/soc/mediatek/mtk-mutex.c b/drivers/soc/mediatek/mtk-mutex.c
-index eb5d381ff5aff6a0e8fc080e9dc474115f5d2d87..24a257030e283f1e813a0649b5203bdec92ced3c 100644
+index eb5d381ff..24a257030 100644
 --- a/drivers/soc/mediatek/mtk-mutex.c
 +++ b/drivers/soc/mediatek/mtk-mutex.c
 @@ -4,10 +4,12 @@
@@ -337,7 +337,7 @@ index eb5d381ff5aff6a0e8fc080e9dc474115f5d2d87..24a257030e283f1e813a0649b5203bde
  	{ .compatible = "mediatek,mt8173-disp-mutex", .data = &mt8173_mutex_driver_data },
  	{ .compatible = "mediatek,mt8183-disp-mutex", .data = &mt8183_mutex_driver_data },
 diff --git a/include/linux/soc/mediatek/mtk-mutex.h b/include/linux/soc/mediatek/mtk-mutex.h
-index 635218e3ac68a268f5b04fb7ad8e4d2d6eb51484..1d6d4bea7704390428f3355ed7bee41819190632 100644
+index 635218e3a..1d6d4bea7 100644
 --- a/include/linux/soc/mediatek/mtk-mutex.h
 +++ b/include/linux/soc/mediatek/mtk-mutex.h
 @@ -69,6 +69,7 @@ enum mtk_mutex_sof_index {

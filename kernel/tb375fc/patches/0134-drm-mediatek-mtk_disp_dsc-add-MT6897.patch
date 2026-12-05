@@ -16,7 +16,7 @@ the values for DSC 1.1 that the panels want.
  1 file changed, 110 insertions(+)
 
 diff --git a/drivers/gpu/drm/mediatek/mtk_disp_dsc.c b/drivers/gpu/drm/mediatek/mtk_disp_dsc.c
-index c9e2de26005442a0a2450b6c8fc4bc2f30a7c2bd..775dfcd2d76d16e0f36afdf075ef4e7c15057881 100644
+index c9e2de260..775dfcd2d 100644
 --- a/drivers/gpu/drm/mediatek/mtk_disp_dsc.c
 +++ b/drivers/gpu/drm/mediatek/mtk_disp_dsc.c
 @@ -130,7 +130,27 @@

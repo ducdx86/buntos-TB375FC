@@ -1,14 +1,8 @@
-From: buntOS contributors
-Subject: [PATCH] arm64: dts: mediatek: build Lenovo TB375FC and TB373FU device trees
-
-Add the MediaTek MT6897 (Dimensity 8300) tablets Lenovo Xiaoxin Pad Pro 12.7
-(2025, TB375FC) and Lenovo Idea Tab Pro (TB373FU) to the MediaTek dtb list.
-buntOS kernel/tb375fc/build.sh copies the device tree sources into the tree.
-
----
+diff --git a/arch/arm64/boot/dts/mediatek/Makefile b/arch/arm64/boot/dts/mediatek/Makefile
+index a86fb313b..d44cf5dce 100644
 --- a/arch/arm64/boot/dts/mediatek/Makefile
 +++ b/arch/arm64/boot/dts/mediatek/Makefile
-@@ -6,6 +6,8 @@
+@@ -6,6 +6,8 @@ dtb-$(CONFIG_ARCH_MEDIATEK) += mt6795-evb.dtb
  dtb-$(CONFIG_ARCH_MEDIATEK) += mt6795-sony-xperia-m5.dtb
  dtb-$(CONFIG_ARCH_MEDIATEK) += mt6797-evb.dtb
  dtb-$(CONFIG_ARCH_MEDIATEK) += mt6797-x20-dev.dtb

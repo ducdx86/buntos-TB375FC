@@ -14,10 +14,10 @@ least 13.
  1 file changed, 25 insertions(+), 2 deletions(-)
 
 diff --git a/Documentation/devicetree/bindings/soc/mediatek/mediatek,mutex.yaml b/Documentation/devicetree/bindings/soc/mediatek/mediatek,mutex.yaml
-index 5267cfe92572dd8b12bac089068c944471ef9026..6183dabbb67168c2e2b95232b9587380893494ad 100644
+index 1ba086ad7..a71947952 100644
 --- a/Documentation/devicetree/bindings/soc/mediatek/mediatek,mutex.yaml
 +++ b/Documentation/devicetree/bindings/soc/mediatek/mediatek,mutex.yaml
-@@ -27,6 +27,8 @@ properties:
+@@ -30,6 +30,8 @@ properties:
        - mediatek,mt2701-disp-mutex
        - mediatek,mt2712-disp-mutex
        - mediatek,mt6795-disp-mutex
@@ -26,7 +26,7 @@ index 5267cfe92572dd8b12bac089068c944471ef9026..6183dabbb67168c2e2b95232b9587380
        - mediatek,mt8167-disp-mutex
        - mediatek,mt8173-disp-mutex
        - mediatek,mt8183-disp-mutex
-@@ -51,8 +53,12 @@ properties:
+@@ -54,8 +56,12 @@ properties:
        Documentation/devicetree/bindings/power/power-domain.yaml for details.
  
    clocks:
@@ -41,7 +41,7 @@ index 5267cfe92572dd8b12bac089068c944471ef9026..6183dabbb67168c2e2b95232b9587380
  
    mediatek,gce-events:
      description:
-@@ -82,6 +88,8 @@ allOf:
+@@ -85,6 +91,8 @@ allOf:
                - mediatek,mt2701-disp-mutex
                - mediatek,mt2712-disp-mutex
                - mediatek,mt6795-disp-mutex
@@ -50,7 +50,7 @@ index 5267cfe92572dd8b12bac089068c944471ef9026..6183dabbb67168c2e2b95232b9587380
                - mediatek,mt8173-disp-mutex
                - mediatek,mt8186-disp-mutex
                - mediatek,mt8186-mdp3-mutex
-@@ -90,6 +98,21 @@ allOf:
+@@ -93,6 +101,21 @@ allOf:
      then:
        required:
          - clocks

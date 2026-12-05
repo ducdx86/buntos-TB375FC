@@ -19,7 +19,7 @@ charger driver follows at its next poll.
  1 file changed, 22 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/usb/typec/tcpm/tcpci_mt6375.c b/drivers/usb/typec/tcpm/tcpci_mt6375.c
-index 5cd0bb1923dcf6df84d97a7f84ac7c9589942ef2..42a8b7e16b743ad1203d4d957351c40eea103b0b 100644
+index 5cd0bb192..42a8b7e16 100644
 --- a/drivers/usb/typec/tcpm/tcpci_mt6375.c
 +++ b/drivers/usb/typec/tcpm/tcpci_mt6375.c
 @@ -99,6 +99,7 @@ struct mt6375_tcpc {

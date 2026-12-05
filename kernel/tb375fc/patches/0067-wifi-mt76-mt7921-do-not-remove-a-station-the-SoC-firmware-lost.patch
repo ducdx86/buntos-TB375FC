@@ -44,9 +44,10 @@ connection took 9.2 seconds. A disconnection without a reset still sends
 the removal, and the firmware answers after it.
 ---
 diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc.c b/drivers/net/wireless/mediatek/mt76/mt7921/soc.c
+index 6ee959dbb..60e79f8d7 100644
 --- a/drivers/net/wireless/mediatek/mt76/mt7921/soc.c
 +++ b/drivers/net/wireless/mediatek/mt76/mt7921/soc.c
-@@ -967,6 +967,9 @@
+@@ -967,6 +967,9 @@ static int mt7921_soc_mac_reset(struct mt792x_dev *dev)
  	bool owned = powered;
  	int i, err;
  
@@ -57,9 +58,10 @@ diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc.c b/drivers/net/wirel
  	 * With this set the NAPI leaves all replies to the wake work, which has
  	 * to wait for this work on the same queue. And here it stands for
 diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc.h b/drivers/net/wireless/mediatek/mt76/mt7921/soc.h
+index 5a40c1c6e..2aa4da915 100644
 --- a/drivers/net/wireless/mediatek/mt76/mt7921/soc.h
 +++ b/drivers/net/wireless/mediatek/mt76/mt7921/soc.h
-@@ -32,6 +32,8 @@
+@@ -32,6 +32,8 @@ struct mt7921_soc {
  	struct mtk_connsys *connsys;
  	/* The WF side and the WFDMA hang the bus if touched without this */
  	bool wf_on;
@@ -69,9 +71,10 @@ diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc.h b/drivers/net/wirel
  	struct mt76_queue_regs ring_scratch;
  	/* Rings short of window memory hear of nothing that would fill them */
 diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc_mcu.c b/drivers/net/wireless/mediatek/mt76/mt7921/soc_mcu.c
+index 8ecc4e0aa..a90e8f454 100644
 --- a/drivers/net/wireless/mediatek/mt76/mt7921/soc_mcu.c
 +++ b/drivers/net/wireless/mediatek/mt76/mt7921/soc_mcu.c
-@@ -1157,6 +1157,7 @@
+@@ -1157,6 +1157,7 @@ int mt7921_soc_mcu_sta_update(struct mt792x_dev *dev, struct ieee80211_sta *sta,
  {
  	struct mt792x_vif *mvif = (struct mt792x_vif *)vif->drv_priv;
  	enum nl80211_band band = mt7921_soc_vif_band(dev, mvif);
@@ -79,7 +82,7 @@ diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc_mcu.c b/drivers/net/w
  	struct ieee80211_sta_ht_cap *ht;
  	struct ieee80211_sta_vht_cap *vht;
  	struct ieee80211_sta_he_cap *he;
-@@ -1182,9 +1183,20 @@
+@@ -1182,9 +1183,20 @@ int mt7921_soc_mcu_sta_update(struct mt792x_dev *dev, struct ieee80211_sta *sta,
  		return -EOPNOTSUPP;
  
  	msta = (struct mt792x_sta *)sta->drv_priv;
@@ -101,7 +104,7 @@ diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc_mcu.c b/drivers/net/w
  
  	req = kzalloc_obj(*req, GFP_KERNEL);
  	if (!req)
-@@ -1265,6 +1277,9 @@
+@@ -1265,6 +1277,9 @@ int mt7921_soc_mcu_sta_update(struct mt792x_dev *dev, struct ieee80211_sta *sta,
  				sizeof(*req), assoc);
  	kfree(req);
  

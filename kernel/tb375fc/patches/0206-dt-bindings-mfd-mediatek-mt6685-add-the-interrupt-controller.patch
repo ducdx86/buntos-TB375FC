@@ -13,6 +13,7 @@ of these properties.
  1 file changed, 18 insertions(+), 1 deletion(-)
 
 diff --git a/Documentation/devicetree/bindings/mfd/mediatek,mt6685.yaml b/Documentation/devicetree/bindings/mfd/mediatek,mt6685.yaml
+index 63dd27cc5..5fd0009ee 100644
 --- a/Documentation/devicetree/bindings/mfd/mediatek,mt6685.yaml
 +++ b/Documentation/devicetree/bindings/mfd/mediatek,mt6685.yaml
 @@ -12,7 +12,8 @@ maintainers:

@@ -8,7 +8,7 @@ of its registers on the SPMI bus.
  1 file changed, 20 insertions(+)
 
 diff --git a/Documentation/devicetree/bindings/mfd/mediatek,mt6685.yaml b/Documentation/devicetree/bindings/mfd/mediatek,mt6685.yaml
-index 74ecfcb..63dd27c 100644
+index 74ecfcbe3..63dd27cc5 100644
 --- a/Documentation/devicetree/bindings/mfd/mediatek,mt6685.yaml
 +++ b/Documentation/devicetree/bindings/mfd/mediatek,mt6685.yaml
 @@ -21,9 +21,22 @@ properties:

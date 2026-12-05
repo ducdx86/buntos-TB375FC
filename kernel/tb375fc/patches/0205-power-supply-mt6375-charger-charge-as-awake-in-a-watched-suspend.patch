@@ -38,6 +38,7 @@ back at 4.34 V after the real temperature again.
  1 file changed, 70 insertions(+), 9 deletions(-)
 
 diff --git a/drivers/power/supply/mt6375-charger.c b/drivers/power/supply/mt6375-charger.c
+index 733cd9aa7..67f813f28 100644
 --- a/drivers/power/supply/mt6375-charger.c
 +++ b/drivers/power/supply/mt6375-charger.c
 @@ -196,6 +196,27 @@ module_param(direct_charge, bool, 0644);
@@ -143,7 +144,7 @@ diff --git a/drivers/power/supply/mt6375-charger.c b/drivers/power/supply/mt6375
  /*
   * At the USB default for both currents, which warms the battery by little,
   * under the voltage limit and the thermal regulation of the chip, and only
-@@ -2084,15 +2133,19 @@ stop:
+@@ -2084,15 +2133,19 @@ static int mt6375_chg_charge_asleep(struct mt6375_chg *chg)
  static int mt6375_chg_suspend(struct device *dev)
  {
  	struct mt6375_chg *chg = dev_get_drvdata(dev);

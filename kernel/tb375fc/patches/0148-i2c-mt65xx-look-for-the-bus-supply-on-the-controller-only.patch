@@ -13,9 +13,10 @@ Only ask for the supply when the controller's own node has one.
  1 file changed, 10 insertions(+), 6 deletions(-)
 
 diff --git a/drivers/i2c/busses/i2c-mt65xx.c b/drivers/i2c/busses/i2c-mt65xx.c
+index 307925fb7..f546be38e 100644
 --- a/drivers/i2c/busses/i2c-mt65xx.c
 +++ b/drivers/i2c/busses/i2c-mt65xx.c
-@@ -1415,13 +1415,17 @@
+@@ -1415,11 +1415,15 @@ static int mtk_i2c_probe(struct platform_device *pdev)
  	i2c->adap.quirks = i2c->dev_comp->quirks;
  	i2c->adap.timeout = 2 * HZ;
  	i2c->adap.retries = 1;
@@ -24,8 +25,6 @@ diff --git a/drivers/i2c/busses/i2c-mt65xx.c b/drivers/i2c/busses/i2c-mt65xx.c
 -		if (PTR_ERR(i2c->adap.bus_regulator) == -ENODEV)
 -			i2c->adap.bus_regulator = NULL;
 -		else
--			return PTR_ERR(i2c->adap.bus_regulator);
--	}
 +
 +	/*
 +	 * The regulator core also looks for this supply in the child nodes. A
@@ -35,8 +34,6 @@ diff --git a/drivers/i2c/busses/i2c-mt65xx.c b/drivers/i2c/busses/i2c-mt65xx.c
 +	if (of_property_present(pdev->dev.of_node, "vbus-supply")) {
 +		i2c->adap.bus_regulator = devm_regulator_get(&pdev->dev, "vbus");
 +		if (IS_ERR(i2c->adap.bus_regulator))
-+			return PTR_ERR(i2c->adap.bus_regulator);
-+	}
+ 			return PTR_ERR(i2c->adap.bus_regulator);
+ 	}
  
- 	ret = mtk_i2c_parse_dt(pdev->dev.of_node, i2c);
- 	if (ret)

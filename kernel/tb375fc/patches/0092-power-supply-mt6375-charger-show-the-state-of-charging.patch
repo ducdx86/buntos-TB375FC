@@ -16,7 +16,7 @@ when it ends.
  2 files changed, 270 insertions(+), 8 deletions(-)
 
 diff --git a/drivers/power/supply/Kconfig b/drivers/power/supply/Kconfig
-index c310511..c4934d8 100644
+index ffa5d7e34..1da5e47f9 100644
 --- a/drivers/power/supply/Kconfig
 +++ b/drivers/power/supply/Kconfig
 @@ -735,10 +735,11 @@ config CHARGER_MT6375
@@ -35,7 +35,7 @@ index c310511..c4934d8 100644
  	  This driver can also be built as a module. If so, the module
  	  will be called "mt6375-charger".
 diff --git a/drivers/power/supply/mt6375-charger.c b/drivers/power/supply/mt6375-charger.c
-index 8791906..8b2aa0b 100644
+index 8791906ac..8b2aa0b05 100644
 --- a/drivers/power/supply/mt6375-charger.c
 +++ b/drivers/power/supply/mt6375-charger.c
 @@ -1,11 +1,11 @@

@@ -24,7 +24,7 @@ starts a little below 1 Gbps here.
  4 files changed, 252 insertions(+)
 
 diff --git a/drivers/phy/mediatek/Makefile b/drivers/phy/mediatek/Makefile
-index 1b8088df71e84563aeef6da08625348ca139f3a8..4449dff94843d5c35f3d1913fd790e28d270a148 100644
+index ed0da7087..a9881afbb 100644
 --- a/drivers/phy/mediatek/Makefile
 +++ b/drivers/phy/mediatek/Makefile
 @@ -19,6 +19,7 @@ obj-$(CONFIG_PHY_MTK_HDMI)		+= phy-mtk-hdmi-drv.o
@@ -34,10 +34,10 @@ index 1b8088df71e84563aeef6da08625348ca139f3a8..4449dff94843d5c35f3d1913fd790e28
 +phy-mtk-mipi-dsi-drv-y			+= phy-mtk-mipi-dsi-mt6897.o
  phy-mtk-mipi-dsi-drv-y			+= phy-mtk-mipi-dsi-mt8173.o
  phy-mtk-mipi-dsi-drv-y			+= phy-mtk-mipi-dsi-mt8183.o
- obj-$(CONFIG_PHY_MTK_MIPI_DSI)		+= phy-mtk-mipi-dsi-drv.o
+ phy-mtk-mipi-dsi-drv-y			+= phy-mtk-mipi-dsi-mt8196.o
 diff --git a/drivers/phy/mediatek/phy-mtk-mipi-dsi-mt6897.c b/drivers/phy/mediatek/phy-mtk-mipi-dsi-mt6897.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..d7272302f167a239411bac62664e4aa2ea791fe6
+index 000000000..d7272302f
 --- /dev/null
 +++ b/drivers/phy/mediatek/phy-mtk-mipi-dsi-mt6897.c
 @@ -0,0 +1,239 @@
@@ -281,7 +281,7 @@ index 0000000000000000000000000000000000000000..d7272302f167a239411bac62664e4aa2
 +	.mipi_tx_probe = mt6897_mipi_tx_probe,
 +};
 diff --git a/drivers/phy/mediatek/phy-mtk-mipi-dsi.c b/drivers/phy/mediatek/phy-mtk-mipi-dsi.c
-index 065ea626093aaac08b7dc9d091a37abcab5a0918..32afea94682465fcac79659669d1e1af0fc1a254 100644
+index 46f0cb3ac..d002f55cf 100644
 --- a/drivers/phy/mediatek/phy-mtk-mipi-dsi.c
 +++ b/drivers/phy/mediatek/phy-mtk-mipi-dsi.c
 @@ -176,11 +176,18 @@ static int mtk_mipi_tx_probe(struct platform_device *pdev)
@@ -302,9 +302,9 @@ index 065ea626093aaac08b7dc9d091a37abcab5a0918..32afea94682465fcac79659669d1e1af
 +	{ .compatible = "mediatek,mt6897-mipi-tx", .data = &mt6897_mipitx_data },
  	{ .compatible = "mediatek,mt8173-mipi-tx", .data = &mt8173_mipitx_data },
  	{ .compatible = "mediatek,mt8183-mipi-tx", .data = &mt8183_mipitx_data },
- 	{ /* sentinel */ }
+ 	{ .compatible = "mediatek,mt8196-mipi-tx", .data = &mt8196_mipitx_data },
 diff --git a/drivers/phy/mediatek/phy-mtk-mipi-dsi.h b/drivers/phy/mediatek/phy-mtk-mipi-dsi.h
-index 5d4876f1dc9509e0bd9a0760e7c6fb9e14a86d47..9a8f54e42151b1085a38d78661feb526ba8a4ea8 100644
+index e6f967078..a7b32adf9 100644
 --- a/drivers/phy/mediatek/phy-mtk-mipi-dsi.h
 +++ b/drivers/phy/mediatek/phy-mtk-mipi-dsi.h
 @@ -16,11 +16,14 @@
@@ -337,4 +337,4 @@ index 5d4876f1dc9509e0bd9a0760e7c6fb9e14a86d47..9a8f54e42151b1085a38d78661feb526
 +extern const struct mtk_mipitx_data mt6897_mipitx_data;
  extern const struct mtk_mipitx_data mt8173_mipitx_data;
  extern const struct mtk_mipitx_data mt8183_mipitx_data;
- 
+ extern const struct mtk_mipitx_data mt8196_mipitx_data;

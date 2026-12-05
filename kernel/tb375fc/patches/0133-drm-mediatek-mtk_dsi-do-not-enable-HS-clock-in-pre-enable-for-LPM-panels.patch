@@ -29,7 +29,7 @@ Signed-off-by: Roman Vivchar <rva333@protonmail.com>
  1 file changed, 3 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/gpu/drm/mediatek/mtk_dsi.c b/drivers/gpu/drm/mediatek/mtk_dsi.c
-index add53af83bd2c5284c122decfde6edcbb3a3efc5..61cbd45a092b0747782eb6ec0f4dad1ec42ee53c 100644
+index b99acb916..103e63e4b 100644
 --- a/drivers/gpu/drm/mediatek/mtk_dsi.c
 +++ b/drivers/gpu/drm/mediatek/mtk_dsi.c
 @@ -897,6 +897,7 @@ static void mtk_output_dsi_enable(struct mtk_dsi *dsi)

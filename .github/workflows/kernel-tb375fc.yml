@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Build the TB375FC kernel (kernel/tb375fc/build.sh all: Image, device tree,
+# modules) on GitHub's arm64 runner. Used to check the patch queue on a new
+# kernel.org release. The fuse copy (lk-private.dtsi) is never needed here.
+name: TB375FC kernel (arm64)
+
+on:
+  push:
+    branches: [debian]
+    paths: ['kernel/tb375fc/**', '.github/workflows/kernel-tb375fc.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kernel-tb375fc-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kernel:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 240
+    env:
+      BUNTOS_BUILD_DIR: ${{ github.workspace }}/../kbuild
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q flex bison bc libssl-dev libelf-dev dwarves cpio kmod lz4 device-tree-compiler zstd
+      - name: Build kernel
+        run: |
+          set -o pipefail
+          kernel/tb375fc/build.sh all 2>&1 | tee kernel-build.log | grep -E 'error|warning:|알림|설정:|커널:|Image|\.dtb' | tail -n 80
+      - name: Collect
+        if: always()
+        run: |
+          mkdir -p dist
+          B=$BUNTOS_BUILD_DIR/tb375fc
+          cp kernel-build.log dist/ || true
+          cp $B/out/.config dist/config || true
+          cp $B/out/arch/arm64/boot/Image dist/ || true
+          cp $B/out/arch/arm64/boot/dts/mediatek/mt6897-lenovo-*.dtb dist/ || true
+          (cd dist && sha256sum * > SHA256SUMS) || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kernel-tb375fc
+          path: dist/

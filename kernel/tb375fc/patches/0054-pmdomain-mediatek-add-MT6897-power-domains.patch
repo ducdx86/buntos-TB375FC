@@ -39,88 +39,6 @@ Add the VLP bus protection block, which mainline has as of the MT6858
 support.
 
 ---
-diff --git a/drivers/pmdomain/mediatek/mtk-pm-domains.c b/drivers/pmdomain/mediatek/mtk-pm-domains.c
-index 4263a65ec..9fd09bd80 100644
---- a/drivers/pmdomain/mediatek/mtk-pm-domains.c
-+++ b/drivers/pmdomain/mediatek/mtk-pm-domains.c
-@@ -21,6 +21,7 @@
- #include "mt6735-pm-domains.h"
- #include "mt6795-pm-domains.h"
- #include "mt6893-pm-domains.h"
-+#include "mt6897-pm-domains.h"
- #include "mt8167-pm-domains.h"
- #include "mt8173-pm-domains.h"
- #include "mt8183-pm-domains.h"
-@@ -479,6 +480,20 @@ static int scpsys_ctl_pwrseq_on(struct scpsys_domain *pd)
- 
- 	/* subsys power on */
- 	regmap_set_bits(scpsys->base, pd->data->ctl_offs, PWR_ON_BIT);
-+
-+	if (scpsys->soc_data->staged_pwr_on) {
-+		u32 sta;
-+
-+		/* Let the first power switch settle before closing the second one */
-+		ret = regmap_read_poll_timeout(scpsys->base, pd->data->pwr_sta_offs, sta,
-+					       sta & pd->data->sta_mask, MTK_POLL_DELAY_US,
-+					       MTK_POLL_TIMEOUT);
-+		if (ret < 0)
-+			return ret;
-+
-+		fsleep(50);
-+	}
-+
- 	regmap_set_bits(scpsys->base, pd->data->ctl_offs, PWR_ON_2ND_BIT);
- 
- 	/* wait until PWR_ACK = 1 */
-@@ -487,6 +502,9 @@ static int scpsys_ctl_pwrseq_on(struct scpsys_domain *pd)
- 	if (ret < 0)
- 		return ret;
- 
-+	if (MTK_SCPD_CAPS(pd, MTK_SCPD_ISO_DELAY))
-+		fsleep(50);
-+
- 	regmap_clear_bits(scpsys->base, pd->data->ctl_offs, PWR_CLK_DIS_BIT);
- 	regmap_clear_bits(scpsys->base, pd->data->ctl_offs, PWR_ISO_BIT);
- 	regmap_set_bits(scpsys->base, pd->data->ctl_offs, PWR_RST_B_BIT);
-@@ -1205,6 +1223,10 @@ static const struct of_device_id scpsys_of_match[] = {
- 		.compatible = "mediatek,mt6893-power-controller",
- 		.data = &mt6893_scpsys_data,
- 	},
-+	{
-+		.compatible = "mediatek,mt6897-power-controller",
-+		.data = &mt6897_scpsys_data,
-+	},
- 	{
- 		.compatible = "mediatek,mt8167-power-controller",
- 		.data = &mt8167_scpsys_data,
-diff --git a/drivers/pmdomain/mediatek/mtk-pm-domains.h b/drivers/pmdomain/mediatek/mtk-pm-domains.h
-index 46ccd5cff..74ff045cd 100644
---- a/drivers/pmdomain/mediatek/mtk-pm-domains.h
-+++ b/drivers/pmdomain/mediatek/mtk-pm-domains.h
-@@ -17,6 +17,7 @@
- #define MTK_SCPD_MODEM_PWRSEQ		BIT(10)
- #define MTK_SCPD_SKIP_RESET_B		BIT(11)
- #define MTK_SCPD_INFRA_PWR_CTL		BIT(12)
-+#define MTK_SCPD_ISO_DELAY		BIT(13)
- #define MTK_SCPD_CAPS(_scpd, _x)	((_scpd)->data ?		\
- 					 (_scpd)->data->caps & (_x) :	\
- 					 (_scpd)->hwv_data->caps & (_x))
-@@ -64,6 +65,7 @@ enum scpsys_bus_prot_block {
- 	BUS_PROT_BLOCK_INFRA_NAO,
- 	BUS_PROT_BLOCK_SMI,
- 	BUS_PROT_BLOCK_SPM,
-+	BUS_PROT_BLOCK_VLP,
- 	BUS_PROT_BLOCK_COUNT,
- };
- 
-@@ -212,6 +214,7 @@ struct scpsys_soc_data {
- 	enum scpsys_bus_prot_block *bus_prot_blocks;
- 	int num_bus_prot_blocks;
- 	enum scpsys_mtcmos_type type;
-+	bool staged_pwr_on;
- };
- 
- #endif /* __SOC_MEDIATEK_MTK_PM_DOMAINS_H */
 diff --git a/drivers/pmdomain/mediatek/mt6897-pm-domains.h b/drivers/pmdomain/mediatek/mt6897-pm-domains.h
 new file mode 100644
 index 000000000..ae81d7760
@@ -1005,3 +923,85 @@ index 000000000..ae81d7760
 +};
 +
 +#endif /* __SOC_MEDIATEK_MT6897_PM_DOMAINS_H */
+diff --git a/drivers/pmdomain/mediatek/mtk-pm-domains.c b/drivers/pmdomain/mediatek/mtk-pm-domains.c
+index 88d794fd8..604248995 100644
+--- a/drivers/pmdomain/mediatek/mtk-pm-domains.c
++++ b/drivers/pmdomain/mediatek/mtk-pm-domains.c
+@@ -22,6 +22,7 @@
+ #include "mt6795-pm-domains.h"
+ #include "mt6858-pm-domains.h"
+ #include "mt6893-pm-domains.h"
++#include "mt6897-pm-domains.h"
+ #include "mt8167-pm-domains.h"
+ #include "mt8173-pm-domains.h"
+ #include "mt8183-pm-domains.h"
+@@ -484,6 +485,20 @@ static int scpsys_ctl_pwrseq_on(struct scpsys_domain *pd)
+ 
+ 	/* subsys power on */
+ 	regmap_set_bits(scpsys->base, pd->data->ctl_offs, PWR_ON_BIT);
++
++	if (scpsys->soc_data->staged_pwr_on) {
++		u32 sta;
++
++		/* Let the first power switch settle before closing the second one */
++		ret = regmap_read_poll_timeout(scpsys->base, pd->data->pwr_sta_offs, sta,
++					       sta & pd->data->sta_mask, MTK_POLL_DELAY_US,
++					       MTK_POLL_TIMEOUT);
++		if (ret < 0)
++			return ret;
++
++		fsleep(50);
++	}
++
+ 	regmap_set_bits(scpsys->base, pd->data->ctl_offs, PWR_ON_2ND_BIT);
+ 
+ 	/* wait until PWR_ACK = 1 */
+@@ -492,6 +507,9 @@ static int scpsys_ctl_pwrseq_on(struct scpsys_domain *pd)
+ 	if (ret < 0)
+ 		return ret;
+ 
++	if (MTK_SCPD_CAPS(pd, MTK_SCPD_ISO_DELAY))
++		fsleep(50);
++
+ 	regmap_clear_bits(scpsys->base, pd->data->ctl_offs, PWR_CLK_DIS_BIT);
+ 	regmap_clear_bits(scpsys->base, pd->data->ctl_offs, PWR_ISO_BIT);
+ 	regmap_set_bits(scpsys->base, pd->data->ctl_offs, PWR_RST_B_BIT);
+@@ -1320,6 +1338,10 @@ static const struct of_device_id scpsys_of_match[] = {
+ 		.compatible = "mediatek,mt6893-power-controller",
+ 		.data = &mt6893_scpsys_data,
+ 	},
++	{
++		.compatible = "mediatek,mt6897-power-controller",
++		.data = &mt6897_scpsys_data,
++	},
+ 	{
+ 		.compatible = "mediatek,mt8167-power-controller",
+ 		.data = &mt8167_scpsys_data,
+diff --git a/drivers/pmdomain/mediatek/mtk-pm-domains.h b/drivers/pmdomain/mediatek/mtk-pm-domains.h
+index ac7847740..b52494bce 100644
+--- a/drivers/pmdomain/mediatek/mtk-pm-domains.h
++++ b/drivers/pmdomain/mediatek/mtk-pm-domains.h
+@@ -17,6 +17,7 @@
+ #define MTK_SCPD_MODEM_PWRSEQ		BIT(10)
+ #define MTK_SCPD_SKIP_RESET_B		BIT(11)
+ #define MTK_SCPD_INFRA_PWR_CTL		BIT(12)
++#define MTK_SCPD_ISO_DELAY		BIT(13)
+ #define MTK_SCPD_SIMPLE_PWRSEQ		BIT(13)
+ #define MTK_SCPD_MODEM_SECURE_PWRSEQ	BIT(14)
+ #define MTK_SCPD_CAPS(_scpd, _x)	((_scpd)->data ?		\
+@@ -64,6 +65,7 @@ enum scpsys_bus_prot_flags {
+ enum scpsys_bus_prot_block {
+ 	BUS_PROT_BLOCK_INFRA,
+ 	BUS_PROT_BLOCK_INFRA_NAO,
++	BUS_PROT_BLOCK_VLP,
+ 	BUS_PROT_BLOCK_SMI,
+ 	BUS_PROT_BLOCK_SPM,
+ 	BUS_PROT_BLOCK_IMG_SUB0,
+@@ -219,6 +221,7 @@ struct scpsys_soc_data {
+ 	enum scpsys_bus_prot_block *bus_prot_blocks;
+ 	int num_bus_prot_blocks;
+ 	enum scpsys_mtcmos_type type;
++	bool staged_pwr_on;
+ };
+ 
+ #endif /* __SOC_MEDIATEK_MTK_PM_DOMAINS_H */

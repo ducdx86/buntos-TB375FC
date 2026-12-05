@@ -14,7 +14,7 @@ cells.
  2 files changed, 78 insertions(+), 2 deletions(-)
 
 diff --git a/Documentation/devicetree/bindings/thermal/mediatek,lvts-thermal.yaml b/Documentation/devicetree/bindings/thermal/mediatek,lvts-thermal.yaml
-index 9752351..99e9762 100644
+index 29f431fcd..fd0a11722 100644
 --- a/Documentation/devicetree/bindings/thermal/mediatek,lvts-thermal.yaml
 +++ b/Documentation/devicetree/bindings/thermal/mediatek,lvts-thermal.yaml
 @@ -18,6 +18,10 @@ description: |
@@ -86,17 +86,16 @@ index 9752351..99e9762 100644
    - if:
        properties:
          compatible:
-@@ -98,8 +140,6 @@ required:
+@@ -110,7 +152,6 @@ required:
    - compatible
    - reg
    - interrupts
 -  - clocks
--  - resets
    - nvmem-cells
    - nvmem-cell-names
  
 diff --git a/include/dt-bindings/thermal/mediatek,lvts-thermal.h b/include/dt-bindings/thermal/mediatek,lvts-thermal.h
-index 350f981..9909d1d 100644
+index 350f98178..9909d1daa 100644
 --- a/include/dt-bindings/thermal/mediatek,lvts-thermal.h
 +++ b/include/dt-bindings/thermal/mediatek,lvts-thermal.h
 @@ -7,6 +7,42 @@

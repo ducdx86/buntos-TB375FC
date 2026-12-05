@@ -33,7 +33,7 @@ it is not known to work here until tried on a device.
  3 files changed, 516 insertions(+)
 
 diff --git a/drivers/usb/typec/tcpm/Kconfig b/drivers/usb/typec/tcpm/Kconfig
-index 00baa75..6a6b590 100644
+index 00baa7503..6a6b5901c 100644
 --- a/drivers/usb/typec/tcpm/Kconfig
 +++ b/drivers/usb/typec/tcpm/Kconfig
 @@ -35,6 +35,17 @@ config TYPEC_MT6360
@@ -55,7 +55,7 @@ index 00baa75..6a6b590 100644
  	tristate "MediaTek MT6370 Type-C driver"
  	depends on MFD_MT6370
 diff --git a/drivers/usb/typec/tcpm/Makefile b/drivers/usb/typec/tcpm/Makefile
-index 7a8cad0..860dd95 100644
+index 7a8cad0c0..860dd95d7 100644
 --- a/drivers/usb/typec/tcpm/Makefile
 +++ b/drivers/usb/typec/tcpm/Makefile
 @@ -7,6 +7,7 @@ obj-$(CONFIG_TYPEC_TCPCI)		+= tcpci.o
@@ -68,7 +68,7 @@ index 7a8cad0..860dd95 100644
  obj-$(CONFIG_TYPEC_QCOM_PMIC)		+= qcom/
 diff --git a/drivers/usb/typec/tcpm/tcpci_mt6375.c b/drivers/usb/typec/tcpm/tcpci_mt6375.c
 new file mode 100644
-index 0000000..5cd0bb1
+index 000000000..5cd0bb192
 --- /dev/null
 +++ b/drivers/usb/typec/tcpm/tcpci_mt6375.c
 @@ -0,0 +1,504 @@

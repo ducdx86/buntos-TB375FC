@@ -13,9 +13,10 @@ the same init stage.
  1 file changed, 2 insertions(+), 1 deletion(-)
 
 diff --git a/net/bluetooth/hci_sync.c b/net/bluetooth/hci_sync.c
+index 8f90e5ffe..521139009 100644
 --- a/net/bluetooth/hci_sync.c
 +++ b/net/bluetooth/hci_sync.c
-@@ -4941,7 +4941,8 @@
+@@ -5168,7 +5168,8 @@ static int hci_get_mws_transport_config_sync(struct hci_dev *hdev)
  /* Check for Synchronization Train support */
  static int hci_read_sync_train_params_sync(struct hci_dev *hdev)
  {

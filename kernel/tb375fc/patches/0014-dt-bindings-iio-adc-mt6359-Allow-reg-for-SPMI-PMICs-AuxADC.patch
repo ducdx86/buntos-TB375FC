@@ -21,10 +21,10 @@ Signed-off-by: AngeloGioacchino Del Regno <angelogioacchino.delregno@collabora.c
  1 file changed, 17 insertions(+)
 
 diff --git a/Documentation/devicetree/bindings/iio/adc/mediatek,mt6359-auxadc.yaml b/Documentation/devicetree/bindings/iio/adc/mediatek,mt6359-auxadc.yaml
-index 9936aa6..5ee1184 100644
+index c2f7387e4..a39713ad5 100644
 --- a/Documentation/devicetree/bindings/iio/adc/mediatek,mt6359-auxadc.yaml
 +++ b/Documentation/devicetree/bindings/iio/adc/mediatek,mt6359-auxadc.yaml
-@@ -30,6 +30,9 @@ properties:
+@@ -31,6 +31,9 @@ properties:
                - mediatek,mt6365-auxadc
            - const: mediatek,mt6359-auxadc
  
@@ -34,7 +34,7 @@ index 9936aa6..5ee1184 100644
    "#io-channel-cells":
      const: 1
  
-@@ -38,3 +41,17 @@ required:
+@@ -39,3 +42,17 @@ required:
    - "#io-channel-cells"
  
  additionalProperties: false

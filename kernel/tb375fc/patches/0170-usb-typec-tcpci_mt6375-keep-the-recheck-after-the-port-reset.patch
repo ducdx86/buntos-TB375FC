@@ -14,7 +14,7 @@ recheck does, which is also soon enough for a source that comes back.
  1 file changed, 2 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/usb/typec/tcpm/tcpci_mt6375.c b/drivers/usb/typec/tcpm/tcpci_mt6375.c
-index 42a8b7e..09cf181 100644
+index 42a8b7e16..09cf1815d 100644
 --- a/drivers/usb/typec/tcpm/tcpci_mt6375.c
 +++ b/drivers/usb/typec/tcpm/tcpci_mt6375.c
 @@ -333,7 +333,8 @@ static irqreturn_t mt6375_tcpc_irq(int irq, void *dev_id)

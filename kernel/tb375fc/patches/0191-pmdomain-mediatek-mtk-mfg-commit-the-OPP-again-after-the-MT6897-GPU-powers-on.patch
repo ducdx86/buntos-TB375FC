@@ -24,6 +24,7 @@ samples are then at the OPP asked for.
  1 file changed, 60 insertions(+)
 
 diff --git a/drivers/pmdomain/mediatek/mtk-mfg-pmdomain.c b/drivers/pmdomain/mediatek/mtk-mfg-pmdomain.c
+index a57933adf..bf1c62f2c 100644
 --- a/drivers/pmdomain/mediatek/mtk-mfg-pmdomain.c
 +++ b/drivers/pmdomain/mediatek/mtk-mfg-pmdomain.c
 @@ -5,6 +5,7 @@
@@ -82,12 +83,10 @@ diff --git a/drivers/pmdomain/mediatek/mtk-mfg-pmdomain.c b/drivers/pmdomain/med
  };
  
  struct mtk_mfg_variant {
-@@ -658,6 +675,31 @@ static int mtk_mfg_set_oppidx(struct mtk_mfg *mfg, uns
- 	}
- 
+@@ -641,6 +658,31 @@ static int mtk_mfg_set_oppidx(struct mtk_mfg *mfg, unsigned int opp_idx)
  	return 0;
-+}
-+
+ }
+ 
 +/*
 + * The GPUEB of a firmware-run variant comes back from a power cycle at its
 + * fastest OPP. The commit in mtk_mfg_power_on() gets there while it is still
@@ -111,10 +110,12 @@ diff --git a/drivers/pmdomain/mediatek/mtk-mfg-pmdomain.c b/drivers/pmdomain/med
 +
 +	if (readl(mfg->shared_mem + GF_REG_GPU_OPP_IDX) != mfg->opp_idx)
 +		mtk_mfg_set_oppidx(mfg, mfg->opp_idx);
- }
- 
++}
++
  static int mtk_mfg_read_opp_tables(struct mtk_mfg *mfg)
-@@ -965,6 +1007,10 @@ static int mtk_mfg_set_performance(struct generic_pm_d
+ {
+ 	struct device *dev = &mfg->pdev->dev;
+@@ -946,6 +988,10 @@ static int mtk_mfg_set_performance(struct generic_pm_domain *pd,
  	if (mfg->pd.status != GENPD_STATE_ON)
  		return 0;
  
@@ -125,7 +126,7 @@ diff --git a/drivers/pmdomain/mediatek/mtk-mfg-pmdomain.c b/drivers/pmdomain/med
  	return mtk_mfg_set_oppidx(mfg, state);
  }
  
-@@ -1007,9 +1053,15 @@ static int mtk_mfg_power_on(struct generic_pm_domain *
+@@ -988,9 +1034,15 @@ static int mtk_mfg_power_on(struct generic_pm_domain *pd)
  	/* Don't try to set a OPP in probe before OPPs have been read from EB */
  	if (mfg->gpu_opps) {
  		/* The aforementioned deferred setting of pmdomain's state */
@@ -141,24 +142,23 @@ diff --git a/drivers/pmdomain/mediatek/mtk-mfg-pmdomain.c b/drivers/pmdomain/med
  	}
  
  	return 0;
-@@ -1031,6 +1083,8 @@ static int mtk_mfg_power_off(struct generic_pm_domain 
- 	struct mtk_mfg *mfg = mtk_mfg_from_genpd(pd);
+@@ -1013,6 +1065,8 @@ static int mtk_mfg_power_off(struct generic_pm_domain *pd)
  	struct device *dev = &mfg->pdev->dev;
  	int ret;
-+
-+	cancel_delayed_work_sync(&mfg->opp_work);
  
++	cancel_delayed_work_sync(&mfg->opp_work);
++
  	ret = mtk_mfg_power_control(mfg, false);
  	if (ret) {
-@@ -1198,7 +1252,13 @@ static int mtk_mfg_probe(struct platform_device *pdev)
- 	mfg = devm_kzalloc(dev, sizeof(*mfg), GFP_KERNEL);
+ 		dev_err(dev, "power_control failed: %pe\n", ERR_PTR(ret));
+@@ -1180,6 +1234,12 @@ static int mtk_mfg_probe(struct platform_device *pdev)
  	if (!mfg)
  		return -ENOMEM;
-+
+ 
 +	ret = devm_mutex_init(dev, &mfg->opp_lock);
 +	if (ret)
 +		return ret;
- 
++
 +	INIT_DELAYED_WORK(&mfg->opp_work, mtk_mfg_opp_work);
 +
  	mfg->pdev = pdev;

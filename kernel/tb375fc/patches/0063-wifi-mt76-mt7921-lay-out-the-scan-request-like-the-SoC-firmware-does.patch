@@ -11,14 +11,13 @@ the size agrees with it.
 Pad the request where it goes out, as the callers are in the common code.
 ---
 diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc.c b/drivers/net/wireless/mediatek/mt76/mt7921/soc.c
+index a622567c5..edd935dbb 100644
 --- a/drivers/net/wireless/mediatek/mt76/mt7921/soc.c
 +++ b/drivers/net/wireless/mediatek/mt76/mt7921/soc.c
-@@ -768,6 +768,25 @@
- 	napi_enable(&dev->mt76.tx_napi);
- 
+@@ -770,6 +770,25 @@ static int mt7921_soc_dma_init(struct mt792x_dev *dev)
  	return mt792x_dma_enable(dev);
-+}
-+
+ }
+ 
 +/*
 + * The firmware's scan request is laid out by a compiler, not packed like this
 + * one: two bytes of padding before the extra SSIDs, so the addresses after them
@@ -36,10 +35,12 @@ diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc.c b/drivers/net/wirel
 +	skb_put_zero(skb, MT7921_SOC_SCAN_REQ_LEN - sizeof(*req));
 +	memmove(req->bssid + 2, req->bssid, 2 * ETH_ALEN);
 +	memset(req->bssid, 0, 2);
- }
- 
++}
++
  static int mt7921_soc_mcu_send_one(struct mt76_dev *mdev, struct sk_buff *skb,
-@@ -800,6 +819,9 @@
+ 				   int cmd, int *seq)
+ {
+@@ -800,6 +819,9 @@ static int mt7921_soc_mcu_send_message(struct mt76_dev *mdev,
  		return -EIO;
  	}
  
@@ -49,7 +50,7 @@ diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc.c b/drivers/net/wirel
  	/* All callers are in the common code. See mt7921_soc_domain_msg() */
  	if (cmd == MCU_CE_CMD(SET_CHAN_DOMAIN)) {
  		dev_kfree_skb(skb);
-@@ -844,6 +866,8 @@
+@@ -844,6 +866,8 @@ static int mt7921_soc_mcu_init(struct mt792x_dev *dev)
  {
  	static const struct mt76_mcu_ops mt7921_soc_mcu_ops = {
  		.headroom = sizeof(struct mt76_connac2_mcu_txd),

@@ -15,7 +15,7 @@ they take here.
  1 file changed, 94 insertions(+)
 
 diff --git a/Documentation/devicetree/bindings/net/wireless/mediatek,mt76.yaml b/Documentation/devicetree/bindings/net/wireless/mediatek,mt76.yaml
-index ae6b97c..720afff 100644
+index ae6b97cdc..720afffdf 100644
 --- a/Documentation/devicetree/bindings/net/wireless/mediatek,mt76.yaml
 +++ b/Documentation/devicetree/bindings/net/wireless/mediatek,mt76.yaml
 @@ -18,11 +18,17 @@ description: |

@@ -58,7 +58,7 @@ seen real use.
  3 files changed, 1562 insertions(+)
 
 diff --git a/drivers/bluetooth/Kconfig b/drivers/bluetooth/Kconfig
-index 4e8c24d..062643d 100644
+index 4e8c24d75..062643d5d 100644
 --- a/drivers/bluetooth/Kconfig
 +++ b/drivers/bluetooth/Kconfig
 @@ -413,6 +413,20 @@ config BT_MTKUART
@@ -83,7 +83,7 @@ index 4e8c24d..062643d 100644
  	tristate "Qualcomm SMD based HCI support"
  	depends on RPMSG || (COMPILE_TEST && RPMSG=n)
 diff --git a/drivers/bluetooth/Makefile b/drivers/bluetooth/Makefile
-index bafc262..f7c3e12 100644
+index 8b436c6de..0141f43e2 100644
 --- a/drivers/bluetooth/Makefile
 +++ b/drivers/bluetooth/Makefile
 @@ -20,6 +20,7 @@ obj-$(CONFIG_BT_MRVL)		+= btmrvl.o
@@ -96,7 +96,7 @@ index bafc262..f7c3e12 100644
  obj-$(CONFIG_BT_RTL)		+= btrtl.o
 diff --git a/drivers/bluetooth/btmtkbeif.c b/drivers/bluetooth/btmtkbeif.c
 new file mode 100644
-index 0000000..ed4d9cb
+index 000000000..ed4d9cb59
 --- /dev/null
 +++ b/drivers/bluetooth/btmtkbeif.c
 @@ -0,0 +1,1547 @@

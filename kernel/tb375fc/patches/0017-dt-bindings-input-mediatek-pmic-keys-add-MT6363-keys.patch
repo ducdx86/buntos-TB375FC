@@ -13,7 +13,7 @@ The interrupt numbers in the example are the PWRKEY and PWRKEY_R
 interrupts of the MediaTek MT6363 driver in the OnePlus MT6897 kernel.
 ---
 diff --git a/Documentation/devicetree/bindings/input/mediatek,pmic-keys.yaml b/Documentation/devicetree/bindings/input/mediatek,pmic-keys.yaml
-index 140a862..0100775 100644
+index 140a862ec..01007756e 100644
 --- a/Documentation/devicetree/bindings/input/mediatek,pmic-keys.yaml
 +++ b/Documentation/devicetree/bindings/input/mediatek,pmic-keys.yaml
 @@ -11,6 +11,20 @@ maintainers:
@@ -57,7 +57,7 @@ index 140a862..0100775 100644
        - items:
            - enum:
 diff --git a/Documentation/devicetree/bindings/mfd/mediatek,mt6363.yaml b/Documentation/devicetree/bindings/mfd/mediatek,mt6363.yaml
-index 18711d3..7bdb129 100644
+index 18711d374..7bdb12909 100644
 --- a/Documentation/devicetree/bindings/mfd/mediatek,mt6363.yaml
 +++ b/Documentation/devicetree/bindings/mfd/mediatek,mt6363.yaml
 @@ -49,6 +49,13 @@ properties:

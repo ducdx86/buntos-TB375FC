@@ -21,7 +21,7 @@ larb is not filled in.
  1 file changed, 57 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/iommu/mtk_iommu.c b/drivers/iommu/mtk_iommu.c
-index 2be990c10..3d93c0243 100644
+index b52e16b06..8b5ada6d8 100644
 --- a/drivers/iommu/mtk_iommu.c
 +++ b/drivers/iommu/mtk_iommu.c
 @@ -60,6 +60,7 @@

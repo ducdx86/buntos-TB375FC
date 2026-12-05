@@ -27,10 +27,10 @@ with all camera domains, the domains are registered once, and the display
 IOMMU reports no faults.
 ---
 diff --git a/drivers/pmdomain/mediatek/mtk-pm-domains.c b/drivers/pmdomain/mediatek/mtk-pm-domains.c
-index 9fd09bd80..0f798aee2 100644
+index 604248995..d744a46eb 100644
 --- a/drivers/pmdomain/mediatek/mtk-pm-domains.c
 +++ b/drivers/pmdomain/mediatek/mtk-pm-domains.c
-@@ -1278,6 +1278,48 @@ static const struct of_device_id scpsys_of_match[] = {
+@@ -1397,6 +1397,48 @@ static const struct of_device_id scpsys_of_match[] = {
  	{ }
  };
  
@@ -79,7 +79,7 @@ index 9fd09bd80..0f798aee2 100644
  static int scpsys_probe(struct platform_device *pdev)
  {
  	struct device *dev = &pdev->dev;
-@@ -1337,6 +1379,10 @@ static int scpsys_probe(struct platform_device *pdev)
+@@ -1471,6 +1513,10 @@ static int scpsys_probe(struct platform_device *pdev)
  	if (ret)
  		return ret;
  

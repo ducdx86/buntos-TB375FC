@@ -74,7 +74,7 @@ It can become an error once this has been seen on the hardware.
  1 file changed, 481 insertions(+), 3 deletions(-)
 
 diff --git a/drivers/thermal/mediatek/lvts_thermal.c b/drivers/thermal/mediatek/lvts_thermal.c
-index a9617d5..b68bddc 100644
+index 52f99f3e6..8127fd880 100644
 --- a/drivers/thermal/mediatek/lvts_thermal.c
 +++ b/drivers/thermal/mediatek/lvts_thermal.c
 @@ -17,6 +17,7 @@
@@ -439,10 +439,10 @@ index a9617d5..b68bddc 100644
 +		return 0;
 +	}
 +
- 	lvts_td->reset = devm_reset_control_get_by_index(dev, 0);
- 	if (IS_ERR(lvts_td->reset))
- 		return dev_err_probe(dev, PTR_ERR(lvts_td->reset), "Failed to get reset control\n");
-@@ -1505,6 +1794,9 @@ static void lvts_remove(struct platform_device *pdev)
+ 	/*
+ 	 * Depending on the SoC+Firmware combination, the LVTS hardware may be
+ 	 * may be actively used by one or even multiple concurrent MCUs!
+@@ -1518,6 +1807,9 @@ static void lvts_remove(struct platform_device *pdev)
  
  	lvts_td = platform_get_drvdata(pdev);
  
@@ -452,7 +452,7 @@ index a9617d5..b68bddc 100644
  	for (i = 0; i < lvts_td->num_lvts_ctrl; i++)
  		lvts_ctrl_set_enable(&lvts_td->lvts_ctrl[i], false);
  }
-@@ -1561,6 +1853,9 @@ static int lvts_suspend(struct device *dev)
+@@ -1574,6 +1866,9 @@ static int lvts_suspend(struct device *dev)
  
  	lvts_td = dev_get_drvdata(dev);
  
@@ -462,7 +462,7 @@ index a9617d5..b68bddc 100644
  	for (i = 0; i < lvts_td->num_lvts_ctrl; i++) {
  		lvts_ctrl_monitor_enable(dev, &lvts_td->lvts_ctrl[i], false);
  		usleep_range(100, 200);
-@@ -1579,6 +1874,9 @@ static int lvts_resume(struct device *dev)
+@@ -1592,6 +1887,9 @@ static int lvts_resume(struct device *dev)
  
  	lvts_td = dev_get_drvdata(dev);
  
@@ -472,7 +472,7 @@ index a9617d5..b68bddc 100644
  	ret = clk_prepare_enable(lvts_td->clk);
  	if (ret)
  		return ret;
-@@ -2005,6 +2303,153 @@ static const struct lvts_ctrl_data mt8196_lvts_ap_data_ctrl[] = {
+@@ -2018,6 +2316,153 @@ static const struct lvts_ctrl_data mt8196_lvts_ap_data_ctrl[] = {
  	}
  };
  
@@ -626,7 +626,7 @@ index a9617d5..b68bddc 100644
  static const struct lvts_platform_ops lvts_platform_ops_mt7988 = {
  	.lvts_raw_to_temp = lvts_raw_to_temp_mt7988,
  	.lvts_temp_to_raw = lvts_temp_to_raw_mt7988,
-@@ -2015,6 +2460,35 @@ static const struct lvts_platform_ops lvts_platform_ops_mt8196 = {
+@@ -2028,6 +2473,35 @@ static const struct lvts_platform_ops lvts_platform_ops_mt8196 = {
  	.lvts_temp_to_raw = lvts_temp_to_raw_mt8196,
  };
  
@@ -662,7 +662,7 @@ index a9617d5..b68bddc 100644
  static const struct lvts_data mt7987_lvts_ap_data = {
  	.lvts_ctrl	= mt7987_lvts_ap_data_ctrl,
  	.num_lvts_ctrl	= ARRAY_SIZE(mt7987_lvts_ap_data_ctrl),
-@@ -2172,6 +2646,10 @@ static const struct lvts_data mt8196_lvts_ap_data = {
+@@ -2185,6 +2659,10 @@ static const struct lvts_data mt8196_lvts_ap_data = {
  };
  
  static const struct of_device_id lvts_of_match[] = {

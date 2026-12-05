@@ -59,7 +59,7 @@ Link: https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplu
  1 file changed, 16 insertions(+), 20 deletions(-)
 
 diff --git a/drivers/spmi/spmi-mtk-pmif.c b/drivers/spmi/spmi-mtk-pmif.c
-index c605643..397800d 100644
+index c605643c2..397800d48 100644
 --- a/drivers/spmi/spmi-mtk-pmif.c
 +++ b/drivers/spmi/spmi-mtk-pmif.c
 @@ -63,8 +63,6 @@ struct pmif_bus {

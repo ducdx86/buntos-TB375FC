@@ -39,7 +39,7 @@ The MT8196 would benefit from all of these, but is left as it is here.
  1 file changed, 79 insertions(+), 5 deletions(-)
 
 diff --git a/drivers/mailbox/mtk-gpueb-mailbox.c b/drivers/mailbox/mtk-gpueb-mailbox.c
-index f6d2bec..a5f0c01 100644
+index f6d2beccd..a5f0c015d 100644
 --- a/drivers/mailbox/mtk-gpueb-mailbox.c
 +++ b/drivers/mailbox/mtk-gpueb-mailbox.c
 @@ -9,6 +9,7 @@

@@ -14,7 +14,7 @@ they are switched.
  3 files changed, 120 insertions(+)
 
 diff --git a/drivers/clk/mediatek/Kconfig b/drivers/clk/mediatek/Kconfig
-index 7931e7b..82fb638 100644
+index dfcd90ca7..489b92683 100644
 --- a/drivers/clk/mediatek/Kconfig
 +++ b/drivers/clk/mediatek/Kconfig
 @@ -385,6 +385,16 @@ config COMMON_CLK_MT6897
@@ -35,7 +35,7 @@ index 7931e7b..82fb638 100644
  	tristate "Clock driver for MediaTek MT6897 ufssys"
  	depends on COMMON_CLK_MT6897
 diff --git a/drivers/clk/mediatek/Makefile b/drivers/clk/mediatek/Makefile
-index 620a4e4..a978375 100644
+index 0d83197f4..6153e2217 100644
 --- a/drivers/clk/mediatek/Makefile
 +++ b/drivers/clk/mediatek/Makefile
 @@ -36,6 +36,7 @@ obj-$(CONFIG_COMMON_CLK_MT6797_VDECSYS) += clk-mt6797-vdec.o
@@ -48,7 +48,7 @@ index 620a4e4..a978375 100644
  obj-$(CONFIG_COMMON_CLK_MT2701_AUDSYS) += clk-mt2701-aud.o
 diff --git a/drivers/clk/mediatek/clk-mt6897-imp_iic_wrap.c b/drivers/clk/mediatek/clk-mt6897-imp_iic_wrap.c
 new file mode 100644
-index 0000000..f7e38c4
+index 000000000..f7e38c44b
 --- /dev/null
 +++ b/drivers/clk/mediatek/clk-mt6897-imp_iic_wrap.c
 @@ -0,0 +1,109 @@

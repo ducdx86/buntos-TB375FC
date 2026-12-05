@@ -23,44 +23,11 @@ disconnection left alone for 30 seconds, the radio off and on, three scans
 during traffic, 49906 frames of 1200 bytes in 30 seconds, a 38 MB download
 and 15 minutes of light use. A stall of the real kind has not been tried with this.
 ---
-diff --git a/drivers/net/wireless/mediatek/mt76/mt792x.h b/drivers/net/wireless/mediatek/mt76/mt792x.h
---- a/drivers/net/wireless/mediatek/mt76/mt792x.h
-+++ b/drivers/net/wireless/mediatek/mt76/mt792x.h
-@@ -274,6 +274,8 @@
- 	/* For a chip whose firmware the bootloader has already loaded */
- 	void (*dma_prefetch)(struct mt792x_dev *dev);
- 	int (*load_firmware)(struct mt792x_dev *dev);
-+	/* For a firmware that can stop sending without saying so */
-+	void (*tx_watch)(struct mt792x_dev *dev);
- 	int (*set_eeprom)(struct mt792x_dev *dev);
- 	/* For a firmware that doesn't take unified commands for these */
- 	int (*add_dev)(struct mt792x_dev *dev, struct ieee80211_vif *vif,
-@@ -323,6 +325,9 @@
- 
- 	u8 fw_debug;
- 	u8 fw_features;
-+
-+	/* When the firmware last gave frames back */
-+	unsigned long last_tx_free;
- 
- 	struct mt76_connac_pm pm;
- 	struct mt76_connac_coredump coredump;
-diff --git a/drivers/net/wireless/mediatek/mt76/mt792x_mac.c b/drivers/net/wireless/mediatek/mt76/mt792x_mac.c
---- a/drivers/net/wireless/mediatek/mt76/mt792x_mac.c
-+++ b/drivers/net/wireless/mediatek/mt76/mt792x_mac.c
-@@ -27,6 +27,8 @@
- 	mt792x_mutex_release(phy->dev);
- 
- 	mt76_tx_status_check(mphy->dev, false);
-+	if (phy->dev->hif_ops->tx_watch)
-+		phy->dev->hif_ops->tx_watch(phy->dev);
- 	ieee80211_queue_delayed_work(phy->mt76->hw, &mphy->mac_work,
- 				     MT792x_WATCHDOG_TIME);
- }
 diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/mac.c b/drivers/net/wireless/mediatek/mt76/mt7921/mac.c
+index 4b1fd6db0..5aa68cf4d 100644
 --- a/drivers/net/wireless/mediatek/mt76/mt7921/mac.c
 +++ b/drivers/net/wireless/mediatek/mt76/mt7921/mac.c
-@@ -496,6 +496,8 @@
+@@ -496,6 +496,8 @@ static void mt7921_mac_tx_free(struct mt792x_dev *dev, void *data, int len)
  	bool wake = false;
  	u8 i, count;
  
@@ -69,20 +36,8 @@ diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/mac.c b/drivers/net/wirel
  	/* clean DMA queues and unmap buffers first */
  	mt76_queue_tx_cleanup(dev, dev->mphy.q_tx[MT_TXQ_PSD], false);
  	mt76_queue_tx_cleanup(dev, dev->mphy.q_tx[MT_TXQ_BE], false);
-diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc.h b/drivers/net/wireless/mediatek/mt76/mt7921/soc.h
---- a/drivers/net/wireless/mediatek/mt76/mt7921/soc.h
-+++ b/drivers/net/wireless/mediatek/mt76/mt7921/soc.h
-@@ -41,6 +41,9 @@
- 	/* The firmware decides on block ack and these say what it decided */
- 	struct sk_buff_head ba_events;
- 	struct work_struct ba_work;
-+	/* When no frames were waiting, and the last restart for a stall */
-+	unsigned long tx_watch_start;
-+	unsigned long tx_stall_restart;
- 	/* Restarts of the WF part in a row, and when the last one was */
- 	unsigned long last_restart;
- 	unsigned int restarts;
 diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc.c b/drivers/net/wireless/mediatek/mt76/mt7921/soc.c
+index 60e79f8d7..5210a9510 100644
 --- a/drivers/net/wireless/mediatek/mt76/mt7921/soc.c
 +++ b/drivers/net/wireless/mediatek/mt76/mt7921/soc.c
 @@ -140,6 +140,10 @@
@@ -96,7 +51,7 @@ diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc.c b/drivers/net/wirel
  static const struct mt76_connac_reg_map mt7921_soc_map[] = {
  	{ 0x830c0000, 0x400000, 0x1000 },	/* WF_MCU_BUS_CR_REMAP */
  	{ 0x54000000, 0x402000, 0x1000 },	/* WFDMA PCIE0 MCU DMA0 */
-@@ -1251,7 +1255,46 @@
+@@ -1251,7 +1255,46 @@ static const struct mt76_driver_ops mt7921_soc_drv_ops = {
  	.set_channel = mt7921_set_channel,
  };
  
@@ -143,3 +98,53 @@ diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc.c b/drivers/net/wirel
  	.reset = mt7921_soc_mac_reset,
  	.mcu_init = mt7921_soc_mcu_init,
  	.drv_own = mt7921_soc_drv_own,
+diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc.h b/drivers/net/wireless/mediatek/mt76/mt7921/soc.h
+index 2aa4da915..d33bde4cc 100644
+--- a/drivers/net/wireless/mediatek/mt76/mt7921/soc.h
++++ b/drivers/net/wireless/mediatek/mt76/mt7921/soc.h
+@@ -41,6 +41,9 @@ struct mt7921_soc {
+ 	/* The firmware decides on block ack and these say what it decided */
+ 	struct sk_buff_head ba_events;
+ 	struct work_struct ba_work;
++	/* When no frames were waiting, and the last restart for a stall */
++	unsigned long tx_watch_start;
++	unsigned long tx_stall_restart;
+ 	/* Restarts of the WF part in a row, and when the last one was */
+ 	unsigned long last_restart;
+ 	unsigned int restarts;
+diff --git a/drivers/net/wireless/mediatek/mt76/mt792x.h b/drivers/net/wireless/mediatek/mt76/mt792x.h
+index a3692efd2..9573fc8b1 100644
+--- a/drivers/net/wireless/mediatek/mt76/mt792x.h
++++ b/drivers/net/wireless/mediatek/mt76/mt792x.h
+@@ -288,6 +288,8 @@ struct mt792x_hif_ops {
+ 	/* For a chip whose firmware the bootloader has already loaded */
+ 	void (*dma_prefetch)(struct mt792x_dev *dev);
+ 	int (*load_firmware)(struct mt792x_dev *dev);
++	/* For a firmware that can stop sending without saying so */
++	void (*tx_watch)(struct mt792x_dev *dev);
+ 	int (*set_eeprom)(struct mt792x_dev *dev);
+ 	/* For a firmware that doesn't take unified commands for these */
+ 	int (*add_dev)(struct mt792x_dev *dev, struct ieee80211_vif *vif,
+@@ -344,6 +346,9 @@ struct mt792x_dev {
+ 	u8 fw_debug;
+ 	u8 fw_features;
+ 
++	/* When the firmware last gave frames back */
++	unsigned long last_tx_free;
++
+ 	struct mt76_connac_pm pm;
+ 	struct mt76_connac_coredump coredump;
+ 	const struct mt792x_hif_ops *hif_ops;
+diff --git a/drivers/net/wireless/mediatek/mt76/mt792x_mac.c b/drivers/net/wireless/mediatek/mt76/mt792x_mac.c
+index ebf4c3292..511ad54fc 100644
+--- a/drivers/net/wireless/mediatek/mt76/mt792x_mac.c
++++ b/drivers/net/wireless/mediatek/mt76/mt792x_mac.c
+@@ -27,6 +27,8 @@ void mt792x_mac_work(struct work_struct *work)
+ 	mt792x_mutex_release(phy->dev);
+ 
+ 	mt76_tx_status_check(mphy->dev, false);
++	if (phy->dev->hif_ops->tx_watch)
++		phy->dev->hif_ops->tx_watch(phy->dev);
+ 	ieee80211_queue_delayed_work(phy->mt76->hw, &mphy->mac_work,
+ 				     MT792x_WATCHDOG_TIME);
+ }
