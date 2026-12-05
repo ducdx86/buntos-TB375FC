@@ -1,0 +1,71 @@
+From: Claude <noreply@anthropic.com>
+Subject: [PATCH] tb375fc: quiet the loudest boot log lines
+
+A boot of the tablet logs about 2500 "vufs_vccq: mode operation not
+allowed" lines from the UFS host, which asks for a VCCQ mode change on
+every power mode switch although the board does not allow one, about
+800 lines of Wi-Fi firmware log, and 140 "start success" lines from the
+speaker amplifiers.
+
+Stop asking for the VCCQ mode once the regulator has refused it, and
+move the Wi-Fi firmware log and the amplifier start to debug level, as
+the other Awinic amplifier drivers have it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+diff -urN a/drivers/net/wireless/mediatek/mt76/mt7921/mcu.c b/drivers/net/wireless/mediatek/mt76/mt7921/mcu.c
+--- a/drivers/net/wireless/mediatek/mt76/mt7921/mcu.c	2026-12-05 11:44:14.062702776 +0000
++++ b/drivers/net/wireless/mediatek/mt76/mt7921/mcu.c	2026-12-05 11:44:14.083887977 +0000
+@@ -228,7 +228,8 @@
+ 			if (!msg->content[i])
+ 				msg->content[i] = ' ';
+ 		}
+-		wiphy_info(mt76_hw(dev)->wiphy, "%.*s", len, msg->content);
++		/* Hundreds of lines a boot: for dynamic debug */
++		wiphy_dbg(mt76_hw(dev)->wiphy, "%.*s", len, msg->content);
+ 	}
+ }
+ 
+diff -urN a/drivers/ufs/host/ufs-mediatek.c b/drivers/ufs/host/ufs-mediatek.c
+--- a/drivers/ufs/host/ufs-mediatek.c	2026-12-05 11:44:14.054704246 +0000
++++ b/drivers/ufs/host/ufs-mediatek.c	2026-12-05 11:44:25.347404893 +0000
+@@ -1755,6 +1755,8 @@
+ 	return 0;
+ }
+ 
++static bool ufs_mtk_vccqx_no_mode;
++
+ static void ufs_mtk_vccqx_set_lpm(struct ufs_hba *hba, bool lpm)
+ {
+ 	struct ufs_vreg *vccqx = NULL;
+@@ -1767,8 +1769,16 @@
+ 	else
+ 		vccqx = hba->vreg_info.vccq2;
+ 
+-	regulator_set_mode(vccqx->reg,
+-			   lpm ? REGULATOR_MODE_IDLE : REGULATOR_MODE_NORMAL);
++	/*
++	 * Not every board lets the mode of VCCQ change, and the regulator core
++	 * complains each time: once it has said no, it is not asked again.
++	 */
++	if (ufs_mtk_vccqx_no_mode)
++		return;
++
++	if (regulator_set_mode(vccqx->reg,
++			       lpm ? REGULATOR_MODE_IDLE : REGULATOR_MODE_NORMAL) == -EPERM)
++		ufs_mtk_vccqx_no_mode = true;
+ }
+ 
+ static void ufs_mtk_vsx_set_lpm(struct ufs_hba *hba, bool lpm)
+diff -urN a/sound/soc/codecs/aw88395/aw88395.c b/sound/soc/codecs/aw88395/aw88395.c
+--- a/sound/soc/codecs/aw88395/aw88395.c	2026-12-05 11:44:14.070395280 +0000
++++ b/sound/soc/codecs/aw88395/aw88395.c	2026-12-05 11:44:14.083987678 +0000
+@@ -42,7 +42,7 @@
+ 				continue;
+ 			}
+ 		} else {
+-			dev_info(aw88395->aw_pa->dev, "start success\n");
++			dev_dbg(aw88395->aw_pa->dev, "start success\n");
+ 			break;
+ 		}
+ 	}
