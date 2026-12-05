@@ -49,13 +49,20 @@ if [ ! -e /sys/class/bluetooth/hci$index ]; then
 	exit 1
 fi
 
-# 첫 켜기의 보정이 끝나야 받는다. btmgmt는 실패해도 0으로 끝나니 설정되지 않은 어댑터에는 없는 줄을 본다
-for _ in $(seq 1 20); do
-	timeout 5 btmgmt --index "$index" public-addr "$address" >/dev/null 2>&1
-	if timeout 5 btmgmt --index "$index" info 2>/dev/null | grep -q 'current settings'; then
-		exit 0
+# The adapter takes the address only once the first power-on calibration is over and mgmt lists it.
+# btmgmt reads its commands from stdin when stdin is not a terminal (a service has /dev/null) and then
+# quits before the reply comes, so it gets --timeout to wait for it. It exits 0 even when a command
+# fails, so success is the "current settings" line, which an unconfigured adapter does not have.
+mgmt() { timeout 8 btmgmt --timeout 3 --index "$index" "$@" </dev/null 2>/dev/null; }
+configured() { mgmt info | grep -q 'current settings'; }
+
+for _ in $(seq 1 30); do
+	configured && exit 0
+	if timeout 8 btmgmt --timeout 2 config </dev/null 2>/dev/null | grep -q "^hci$index"; then
+		mgmt public-addr "$address" >/dev/null
+		configured && exit 0
 	fi
-	sleep 0.5
+	sleep 1
 done
 echo "bluetooth-up: the adapter did not take the address" >&2
 exit 1

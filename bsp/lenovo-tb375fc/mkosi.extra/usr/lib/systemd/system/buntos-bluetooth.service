@@ -10,7 +10,7 @@ After=greetd.service buntos-display.service buntos-wifi.service
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-TimeoutStartSec=30
+TimeoutStartSec=120
 ExecStart=/usr/libexec/buntos/bluetooth-up
 
 [Install]
