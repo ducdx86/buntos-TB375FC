@@ -31,6 +31,9 @@ cpp -nostdinc -I "$private" -I "$T/arch/arm64/boot/dts/mediatek" -I "$T/arch/arm
 [ -z "${TEST_ROOTFLAGS:-}" ] || sed -i "s/root=PARTLABEL=buntos /root=PARTLABEL=buntos rootflags=$TEST_ROOTFLAGS /" "$W/test.pre.dts"
 # TEST_NO_AUTOREBOOT=1 drops buntos.autoreboot (a first boot with no root partition stays in the shell)
 [ -z "${TEST_NO_AUTOREBOOT:-}" ] || sed -i 's/ buntos.autoreboot=[0-9]*//' "$W/test.pre.dts"
+# TEST_ROOT_ARGS replaces the root arguments (root=, rootflags=, rootfstype=), e.g.
+# "root=PARTLABEL=linux rootfstype=ext4" for the Debian 13 root partition
+[ -z "${TEST_ROOT_ARGS:-}" ] || sed -i -E "s#root=PARTLABEL=[^ ]+( rootflags=[^ ]+)?( rootfstype=[^ ]+)?#$TEST_ROOT_ARGS#" "$W/test.pre.dts"
 dtc -q -I dts -O dtb -i "$T/arch/arm64/boot/dts/mediatek" -o "$W/test.dtb" "$W/test.pre.dts"
 fdtget -t s "$W/test.dtb" /chosen bootargs
 if ! fdtget -p "$W/test.dtb" /chosen | grep -qx 'atag,devinfo'; then

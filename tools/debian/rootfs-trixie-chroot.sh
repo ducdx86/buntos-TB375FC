@@ -49,6 +49,10 @@ WaylandEnable=true
 [debug]
 EOF
 systemctl set-default graphical.target
+# GDM starts after the board's display and GPU drivers are up (they load in order, not by udev).
+mkdir -p /etc/systemd/system/gdm.service.d
+printf '[Unit]\nWants=buntos-display.service buntos-gpu.service\nAfter=buntos-display.service buntos-gpu.service\n' \
+  > /etc/systemd/system/gdm.service.d/10-tb375fc.conf
 
 # The on-screen keyboard and touch-friendly defaults for every account (and the login screen).
 mkdir -p /etc/dconf/profile /etc/dconf/db/local.d /etc/dconf/db/gdm.d

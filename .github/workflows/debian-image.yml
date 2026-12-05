@@ -9,7 +9,7 @@ name: Debian 13 image (arm64)
 on:
   push:
     branches: [debian]
-    paths: ['tools/debian/**', '.github/workflows/debian-image.yml', 'bsp/lenovo-tb375fc/mkosi.extra/**']
+    paths: ['tools/debian/*.sh', '.github/workflows/debian-image.yml', 'bsp/lenovo-tb375fc/mkosi.extra/**']
   workflow_dispatch:
 
 permissions:
