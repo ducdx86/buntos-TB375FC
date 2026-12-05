@@ -50,15 +50,16 @@ if [ ! -e /sys/class/bluetooth/hci$index ]; then
 fi
 
 # The adapter takes the address only once the first power-on calibration is over and mgmt lists it.
-# btmgmt reads its commands from stdin when stdin is not a terminal (a service has /dev/null) and then
-# quits before the reply comes, so it gets --timeout to wait for it. It exits 0 even when a command
-# fails, so success is the "current settings" line, which an unconfigured adapter does not have.
-mgmt() { timeout 8 btmgmt --timeout 3 --index "$index" "$@" </dev/null 2>/dev/null; }
+# btmgmt with no terminal on stdin (a service has /dev/null) waits forever, --timeout or not, so it runs
+# under script(1), which gives it a pty. It exits 0 even when a command fails, so success is the
+# "current settings" line, which an unconfigured adapter does not have.
+tty_run() { timeout 8 script -qec "$1" /dev/null </dev/null 2>/dev/null | tr -d '\r'; }
+mgmt() { tty_run "btmgmt --index $index $*"; }
 configured() { mgmt info | grep -q 'current settings'; }
 
 for _ in $(seq 1 30); do
 	configured && exit 0
-	if timeout 8 btmgmt --timeout 2 config </dev/null 2>/dev/null | grep -q "^hci$index"; then
+	if tty_run "btmgmt config" | grep -q "^hci$index"; then
 		mgmt public-addr "$address" >/dev/null
 		configured && exit 0
 	fi
