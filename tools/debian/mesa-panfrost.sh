@@ -18,8 +18,16 @@ URIs: http://deb.debian.org/debian
 Suites: experimental
 Components: main
 Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+
+Types: deb
+URIs: http://deb.debian.org/debian
+Suites: trixie-backports
+Components: main
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
 SRC
 apt-get update -q
+# Mesa 26.3 bundles wayland-protocols 1.49, whose XML needs a newer wayland-scanner than trixie's 1.23.
+apt-get install -y -q --no-install-recommends -t trixie-backports libwayland-dev libwayland-bin wayland-protocols
 apt-get install -y -q --no-install-recommends build-essential dpkg-dev ca-certificates pkgconf \
   meson ninja-build bison flex python3-mako python3-yaml python3-pycparser python3-packaging \
   libdrm-dev libexpat1-dev zlib1g-dev libzstd-dev libglvnd-dev libglvnd-core-dev \
