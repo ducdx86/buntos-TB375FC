@@ -229,6 +229,16 @@
 		sink-pdos = <PDO_FIXED(5000, 3000, PDO_FIXED_USB_COMM | PDO_FIXED_DUAL_ROLE | PDO_FIXED_DATA_SWAP)
 			     PDO_FIXED(9000, 2000, 0)>;
 		source-pdos = <PDO_FIXED(5000, 1500, PDO_FIXED_USB_COMM | PDO_FIXED_DUAL_ROLE | PDO_FIXED_DATA_SWAP)>;
+		// DP Alt Mode: 상대의 HPD는 PD 메시지로 오고, displayport가 가리키는 화면 커넥터로 간다
+		displayport = <&dp_tx>;
+
+		altmodes {
+			displayport {
+				svid = /bits/ 16 <0xff01>;
+				// 핀 배치 C, D, E를 받는 DFP_D. 순정이 쓰는 값이다
+				vdo = <0x00001c46>;
+			};
+		};
 
 		ports {
 			#address-cells = <1>;
@@ -242,12 +252,30 @@
 				};
 			};
 
-			// SuperSpeed 선은 SoC의 USB/DP 선택기를 거친다. TCPM이 꽂은 방향을 여기로 알린다
+			// SuperSpeed 선은 SoC의 USB/DP 선택기를 거친다. TCPM이 꽂은 방향을 여기로 알린다. DP 송신기도
+			// 방향을 받는다: 뒤집힌 플러그에서는 AUX 쌍을 바꾼다
 			port@1 {
 				reg = <1>;
+				#address-cells = <1>;
+				#size-cells = <0>;
 
-				typec_ss: endpoint {
+				typec_ss: endpoint@0 {
+					reg = <0>;
 					remote-endpoint = <&usb_dp_sel>;
+				};
+
+				typec_dp: endpoint@1 {
+					reg = <1>;
+					remote-endpoint = <&dp_tx_out>;
+				};
+			};
+
+			// SBU 선은 FSA4480을 거쳐 DP 송신기의 AUX에 간다
+			port@2 {
+				reg = <2>;
+
+				typec_sbu: endpoint {
+					remote-endpoint = <&fsa4480_sbu>;
 				};
 			};
 		};
@@ -282,6 +310,8 @@
 		compatible = "mediatek,mt6897-usb-dp-selector";
 		reg = <0 0x10005600 0 0x4>;
 		orientation-switch;
+		// DP Alt Mode: 핀 배치 C와 E에는 네 선을 모두 DP에 준다(19번 비트)
+		mode-switch;
 
 		port {
 			usb_dp_sel: endpoint {
@@ -437,6 +467,12 @@
 		reg = <MT6897_POWER_DOMAIN_CSI_RX>;
 		#power-domain-cells = <0>;
 	};
+
+	// DP 송신기와 PHY. 순정에서도 부모가 없고 클럭도 없다
+	power-domain@MT6897_POWER_DOMAIN_DP_TX {
+		reg = <MT6897_POWER_DOMAIN_DP_TX>;
+		#power-domain-cells = <0>;
+	};
 };
 
 &camsys_main {
@@ -558,6 +594,42 @@
 
 &ovl_2l1 {
 	status = "okay";
+};
+
+// DP Alt Mode 3단계: ovlsys0의 세 번째 OVL에서 dispsys0의 dp_intf를 거쳐 DP 송신기로 가는 외부 화면 경로
+&ovl_2l2 {
+	status = "okay";
+};
+
+&dp_intf0 {
+	status = "okay";
+};
+
+&dp_tx {
+	// PHY의 공급(VS)을 MT6363의 투표기로 켠다. 순정 값이다
+	mediatek,vs-voter = <&mt6363 0x149a 0x20>;
+	orientation-switch;
+	status = "okay";
+};
+
+&dp_tx_out {
+	remote-endpoint = <&typec_dp>;
+};
+
+// USB-C의 SBU 스위치(순정 fsa4480@43, 기기 확인: ID 0xf1). DP 모드에서 SBU를 DP AUX로 잇는다. 없으면 AUX가 응답하지 않는다
+&i2c7 {
+	typec-mux@43 {
+		compatible = "fcs,fsa4480";
+		reg = <0x43>;
+		orientation-switch;
+		mode-switch;
+
+		port {
+			fsa4480_sbu: endpoint {
+				remote-endpoint = <&typec_sbu>;
+			};
+		};
+	};
 };
 
 &dsi0 {

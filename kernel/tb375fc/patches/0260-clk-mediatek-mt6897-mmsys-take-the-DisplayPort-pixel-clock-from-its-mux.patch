@@ -1,0 +1,48 @@
+From: buntOS contributors
+Subject: [PATCH] clk: mediatek: mt6897-mmsys: take the DisplayPort pixel clock from its mux
+
+The dp_clk gate of each dispsys gates the DisplayPort pixel clock: the "dp" mux
+of topckgen, whose parents are TVDPLL divided by 4, 8 or 16. The vendor names it
+after that clock (hf_fdp_ck). With "disp0" as its parent the DP_INTF could not
+set its rate.
+
+Make "dp" its parent and pass a rate change on to it.
+
+---
+ drivers/clk/mediatek/clk-mt6897-mmsys.c | 9 +++++++--
+ 1 file changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/clk/mediatek/clk-mt6897-mmsys.c b/drivers/clk/mediatek/clk-mt6897-mmsys.c
+index 804dc9cf8..6cc5b0102 100644
+--- a/drivers/clk/mediatek/clk-mt6897-mmsys.c
++++ b/drivers/clk/mediatek/clk-mt6897-mmsys.c
+@@ -138,6 +138,11 @@ static const struct mtk_gate_regs mminfra_hwv1_regs = {
+ #define GATE_DISP0_2(_id, _name, _shift)	\
+ 	GATE_MM(_id, _name, "disp0", &mm_cg2_regs, _shift)
+ 
++/* The DisplayPort pixel clock: the "dp" mux of topckgen, gated in each dispsys */
++#define GATE_DP_PIXEL(_id, _name, _regs, _shift)			\
++	GATE_MTK_FLAGS(_id, _name, "dp", _regs, _shift,			\
++		       &mtk_clk_gate_ops_setclr_no_status, CLK_SET_RATE_PARENT)
++
+ #define GATE_HWV_DISP1_0(_id, _name, _shift)		\
+ 	GATE_HWV_MM(_id, _name, "disp0", &mm_cg0_regs,	\
+ 		    &disp1_hwv0_regs, _shift)
+@@ -226,7 +231,7 @@ static const struct mtk_gate disp0_clks[] = {
+ 	GATE_DISP0_1(CLK_DISPSYS0_DISP_CCORR3, "dispsys0_disp_ccorr3", 9),
+ 	GATE_DISP0_1(CLK_DISPSYS0_DISP_GAMMA1, "dispsys0_disp_gamma1", 10),
+ 	GATE_HWV_DISP0_2(CLK_DISPSYS0_DSI_CLK, "dispsys0_dsi_clk", 0),
+-	GATE_DISP0_2(CLK_DISPSYS0_DP_CLK, "dispsys0_dp_clk", 1),
++	GATE_DP_PIXEL(CLK_DISPSYS0_DP_CLK, "dispsys0_dp_clk", &mm_cg2_regs, 1),
+ 	GATE_HWV_DISP0_2(CLK_DISPSYS0_26M_CLK, "dispsys0_26m_clk", 10),
+ };
+ 
+@@ -280,7 +285,7 @@ static const struct mtk_gate disp1_clks[] = {
+ 	GATE_DISP1_1(CLK_DISPSYS1_DISP_CCORR3, "dispsys1_disp_ccorr3", 9),
+ 	GATE_DISP1_1(CLK_DISPSYS1_DISP_GAMMA1, "dispsys1_disp_gamma1", 10),
+ 	GATE_HWV_DISP1_2(CLK_DISPSYS1_DSI_CLK, "dispsys1_dsi_clk", 0),
+-	GATE_DISP1_2(CLK_DISPSYS1_DP_CLK, "dispsys1_dp_clk", 1),
++	GATE_DP_PIXEL(CLK_DISPSYS1_DP_CLK, "dispsys1_dp_clk", &mm_cg2_regs, 1),
+ 	GATE_HWV_DISP1_2(CLK_DISPSYS1_26M_CLK, "dispsys1_26m_clk", 10),
+ };
+ 

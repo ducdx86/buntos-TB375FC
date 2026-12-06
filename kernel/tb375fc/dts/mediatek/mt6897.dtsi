@@ -46,6 +46,8 @@
 		mutex3 = &ovl_mutex1;
 		ovl-2l0 = &ovl_2l0;
 		ovl-2l1 = &ovl_2l1;
+		ovl-2l2 = &ovl_2l2;
+		dp-intf0 = &dp_intf0;
 	};
 
 	clk26m: oscillator-26m {
@@ -1877,6 +1879,71 @@
 			status = "disabled";
 		};
 
+		/* The video input of the DisplayPort transmitter */
+		dp_intf0: dp-intf@1400b000 {
+			compatible = "mediatek,mt6897-dp-intf";
+			reg = <0 0x1400b000 0 0x1000>;
+			interrupts = <GIC_SPI 365 IRQ_TYPE_LEVEL_HIGH 0>;
+			power-domains = <&scpsys MT6897_POWER_DOMAIN_DIS0_SHUTDOWN>;
+			clocks = <&dispsys0 CLK_DISPSYS0_DISP_DP_INTF0>,
+				 <&dispsys0 CLK_DISPSYS0_DP_CLK>,
+				 <&apmixedsys CLK_APMIXED_TVDPLL>;
+			clock-names = "engine", "pixel", "pll";
+			status = "disabled";
+
+			ports {
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				port@0 {
+					reg = <0>;
+				};
+
+				port@1 {
+					reg = <1>;
+
+					dp_intf0_out: endpoint {
+						remote-endpoint = <&dp_tx_in>;
+					};
+				};
+			};
+		};
+
+		/*
+		 * DisplayPort transmitter, the same as on MT8195, with its PHY. Its
+		 * output goes to the SuperSpeed lanes of the USB-C port through the
+		 * USB/DP selector, and its supply is voted for in the PMIC.
+		 */
+		dp_tx: dp-tx@11e10000 {
+			compatible = "mediatek,mt6897-dp-tx";
+			reg = <0 0x11e10000 0 0x5000>;
+			interrupts = <GIC_SPI 792 IRQ_TYPE_LEVEL_HIGH 0>;
+			power-domains = <&scpsys MT6897_POWER_DOMAIN_DP_TX>;
+			max-linkrate-mhz = <8100>;
+			status = "disabled";
+
+			ports {
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				port@0 {
+					reg = <0>;
+
+					dp_tx_in: endpoint {
+						remote-endpoint = <&dp_intf0_out>;
+					};
+				};
+
+				port@1 {
+					reg = <1>;
+
+					dp_tx_out: endpoint {
+						data-lanes = <0 1 2 3>;
+					};
+				};
+			};
+		};
+
 		dispsys1: syscon@14200000 {
 			compatible = "mediatek,mt6897-dispsys1", "syscon";
 			reg = <0 0x14200000 0 0x1000>;
@@ -1964,6 +2031,16 @@
 			interrupts = <GIC_SPI 387 IRQ_TYPE_LEVEL_HIGH 0>;
 			power-domains = <&scpsys MT6897_POWER_DOMAIN_OVL0_SHUTDOWN>;
 			clocks = <&ovlsys0 CLK_OVLSYS0_OVL0_2L>;
+			status = "disabled";
+		};
+
+		/* The overlay of the DisplayPort output */
+		ovl_2l2: ovl@14404000 {
+			compatible = "mediatek,mt6897-disp-ovl-2l";
+			reg = <0 0x14404000 0 0x1000>;
+			interrupts = <GIC_SPI 389 IRQ_TYPE_LEVEL_HIGH 0>;
+			power-domains = <&scpsys MT6897_POWER_DOMAIN_OVL0_SHUTDOWN>;
+			clocks = <&ovlsys0 CLK_OVLSYS0_OVL2_2L>;
 			status = "disabled";
 		};
 

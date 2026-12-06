@@ -1,0 +1,246 @@
+From: buntOS contributors
+Subject: [PATCH] soc: mediatek: add the DisplayPort path of MT6897
+
+The external display of MT6897 takes the third overlay of ovlsys0 to the
+DP_INTF of dispsys0, as the vendor kernel does: blend crossbar 2 and relay 5 in
+ovlsys0, relay 2 into dispsys0, then around the picture quality and compression
+blocks through crossbars that are not on the main path.
+
+- Add its routes. They only set their own bits, since the main path runs beside
+  them, and the main path now leaves those bits alone where it shares a
+  register. The bypass of the shadow registers stays the main path's: clearing
+  it when this path goes would hold back the panel's updates.
+- Add the overlay, the DP_INTF and their relays to the mutexes, and the start
+  of frame of the DP_INTF to both. The DP_INTF is a module of the dispsys mutex
+  as well, like the DSI host.
+
+---
+ drivers/soc/mediatek/mt6897-mmsys.h | 46 +++++++++++++++++++++++++++++++++++--
+ drivers/soc/mediatek/mtk-mutex.c    | 38 ++++++++++++++++++++++++++++++
+ 2 files changed, 82 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/soc/mediatek/mt6897-mmsys.h b/drivers/soc/mediatek/mt6897-mmsys.h
+index b22e2a90b..9822efd39 100644
+--- a/drivers/soc/mediatek/mt6897-mmsys.h
++++ b/drivers/soc/mediatek/mt6897-mmsys.h
+@@ -30,7 +30,10 @@
+ #define MT6897_OVLSYS0_MISC_SODI_VAL		0x28000
+ #define MT6897_OVL_CON_CROSSBARS		GENMASK(7, 0)
+ #define MT6897_OVL0_2L_TO_BLEND_CROSSBAR0	BIT(0)
++#define MT6897_OVL2_2L_TO_BLEND_CROSSBAR2	BIT(4)
++#define MT6897_OVL2_2L_TO_BG_CROSSBAR2		BIT(5)
+ #define MT6897_OVL0_2L_TO_DLO_RELAY3		BIT(0)
++#define MT6897_OVL2_2L_TO_DLO_RELAY5		BIT(2)
+ 
+ /* dispsys0 and dispsys1 */
+ #define MT6897_DISP_INTMERGE			0x008
+@@ -42,14 +45,19 @@
+ #define MT6897_DISP_BYPASS_MUX_SHADOW		0xc30
+ #define MT6897_COMP_OUT_CROSSBAR1_MOUT_EN	0xea4
+ #define MT6897_COMP_OUT_CROSSBAR3_MOUT_EN	0xeac
++#define MT6897_COMP_OUT_CROSSBAR4_MOUT_EN	0xeb0
+ #define MT6897_MERGE_OUT_CROSSBAR0_MOUT_EN	0xf0c
++#define MT6897_MERGE_OUT_CROSSBAR1_MOUT_EN	0xf10
+ #define MT6897_PANEL_COMP_OUT_CROSSBAR0_MOUT_EN	0xf48
+ #define MT6897_PANEL_COMP_OUT_CROSSBAR1_MOUT_EN	0xf4c
++#define MT6897_PANEL_COMP_OUT_CROSSBAR2_MOUT_EN	0xf50
+ #define MT6897_PANEL_COMP_OUT_CROSSBAR1_SEL_IN	0xf60
+ #define MT6897_PANEL_COMP_OUT_CROSSBAR3_SEL_IN	0xf68
+ #define MT6897_PQ_IN_CROSSBAR0_MOUT_EN		0xf74
++#define MT6897_PQ_IN_CROSSBAR2_MOUT_EN		0xf7c
+ #define MT6897_PQ_OUT_CROSSBAR0_MOUT_EN		0xf98
+ #define MT6897_PQ_OUT_CROSSBAR3_MOUT_EN		0xfa4
++#define MT6897_PQ_OUT_CROSSBAR4_MOUT_EN		0xfa8
+ 
+ #define MT6897_BYPASS_MUX_SHADOW		0xff0001
+ #define MT6897_SODI_REQ_VAL			0x13f6c0
+@@ -59,6 +67,11 @@
+ #define MT6897_DSC_0_SEL_IN_CROSSBAR1		BIT(0)
+ #define MT6897_DSC_0_TO_MERGE_OUT_CROSSBAR0	BIT(0)
+ #define MT6897_COMP_OUT_CROSSBAR0_TO_DSI0	BIT(0)
++#define MT6897_DLI_RELAY2_TO_PQ_OUT_CROSSBAR4	BIT(3)
++#define MT6897_PQ_IN_CROSSBAR3_TO_PANEL_COMP_OUT_CROSSBAR2 BIT(2)
++#define MT6897_PQ_OUT_CROSSBAR2_TO_COMP_OUT_CROSSBAR4 BIT(4)
++#define MT6897_PANEL_COMP_OUT_CROSSBAR4_TO_MERGE_OUT_CROSSBAR1 BIT(1)
++#define MT6897_COMP_OUT_CROSSBAR1_TO_DP_INTF0	BIT(1)
+ #define MT6897_DPHY_LANES_IN_ORDER		0x00a43210
+ 
+ /*
+@@ -101,6 +114,28 @@ static const struct mtk_mmsys_routes mt6897_dispsys0_routing_table[] = {
+ 	MMSYS_ROUTE(DSC0, DSI0, MT6897_DSI_SEL_CONFIG_0_MSB, GENMASK(31, 0), 0),
+ 	MMSYS_ROUTE(DSC0, DSI0, MT6897_DSI_SEL_CONFIG_0_LSB, GENMASK(31, 0),
+ 		    MT6897_DPHY_LANES_IN_ORDER),
++	/*
++	 * The DisplayPort path comes in on relay 2 and goes around the picture
++	 * quality and compression blocks to the DP_INTF. It only sets its own
++	 * bits: the main path runs beside it. The bypass of the shadow registers
++	 * is the main path's: clearing it when the DisplayPort path goes would
++	 * stop the panel's updates.
++	 */
++	MMSYS_ROUTE(OVL_2L2, DP_INTF0, MT6897_PQ_IN_CROSSBAR2_MOUT_EN,
++		    MT6897_DLI_RELAY2_TO_PQ_OUT_CROSSBAR4,
++		    MT6897_DLI_RELAY2_TO_PQ_OUT_CROSSBAR4),
++	MMSYS_ROUTE(OVL_2L2, DP_INTF0, MT6897_PQ_OUT_CROSSBAR4_MOUT_EN,
++		    MT6897_PQ_IN_CROSSBAR3_TO_PANEL_COMP_OUT_CROSSBAR2,
++		    MT6897_PQ_IN_CROSSBAR3_TO_PANEL_COMP_OUT_CROSSBAR2),
++	MMSYS_ROUTE(OVL_2L2, DP_INTF0, MT6897_PANEL_COMP_OUT_CROSSBAR2_MOUT_EN,
++		    MT6897_PQ_OUT_CROSSBAR2_TO_COMP_OUT_CROSSBAR4,
++		    MT6897_PQ_OUT_CROSSBAR2_TO_COMP_OUT_CROSSBAR4),
++	MMSYS_ROUTE(OVL_2L2, DP_INTF0, MT6897_COMP_OUT_CROSSBAR4_MOUT_EN,
++		    MT6897_PANEL_COMP_OUT_CROSSBAR4_TO_MERGE_OUT_CROSSBAR1,
++		    MT6897_PANEL_COMP_OUT_CROSSBAR4_TO_MERGE_OUT_CROSSBAR1),
++	MMSYS_ROUTE(OVL_2L2, DP_INTF0, MT6897_MERGE_OUT_CROSSBAR1_MOUT_EN,
++		    MT6897_COMP_OUT_CROSSBAR1_TO_DP_INTF0,
++		    MT6897_COMP_OUT_CROSSBAR1_TO_DP_INTF0),
+ };
+ 
+ static const struct mtk_mmsys_routes mt6897_dispsys1_routing_table[] = {
+@@ -138,7 +173,8 @@ static const struct mtk_mmsys_routes mt6897_ovlsys0_routing_table[] = {
+ 	MMSYS_ROUTE(OVL_2L0, DSC0, MT6897_OVLSYS_MISC,
+ 		    MT6897_OVLSYS_MISC_SODI, MT6897_OVLSYS0_MISC_SODI_VAL),
+ 	MMSYS_ROUTE(OVL_2L0, DSC0, MT6897_OVLSYS_OVL_CON,
+-		    MT6897_OVL_CON_CROSSBARS, MT6897_OVL0_2L_TO_BLEND_CROSSBAR0),
++		    MT6897_OVL_CON_CROSSBARS & ~MT6897_OVL2_2L_TO_BLEND_CROSSBAR2,
++		    MT6897_OVL0_2L_TO_BLEND_CROSSBAR0),
+ 	MMSYS_ROUTE(OVL_2L0, DSC0, MT6897_OVL_BG_CROSSBAR0_MOUT_EN, GENMASK(31, 0), 0),
+ 	MMSYS_ROUTE(OVL_2L0, DSC0, MT6897_OVL_BG_CROSSBAR1_MOUT_EN, GENMASK(31, 0), 0),
+ 	MMSYS_ROUTE(OVL_2L0, DSC0, MT6897_OVL_BG_CROSSBAR2_MOUT_EN, GENMASK(31, 0), 0),
+@@ -149,9 +185,15 @@ static const struct mtk_mmsys_routes mt6897_ovlsys0_routing_table[] = {
+ 	MMSYS_ROUTE(OVL_2L0, DSC0, MT6897_OVL_BLEND_CROSSBAR1_MOUT_EN,
+ 		    GENMASK(31, 0), 0),
+ 	MMSYS_ROUTE(OVL_2L0, DSC0, MT6897_OVL_BLEND_CROSSBAR2_MOUT_EN,
+-		    GENMASK(31, 0), 0),
++		    GENMASK(31, 0) & ~MT6897_OVL2_2L_TO_DLO_RELAY5, 0),
+ 	MMSYS_ROUTE(OVL_2L0, DSC0, MT6897_OVL_BLEND_CROSSBAR3_MOUT_EN,
+ 		    GENMASK(31, 0), 0),
++	/* The DisplayPort path leaves on relay 5, with only its own bits */
++	MMSYS_ROUTE(OVL_2L2, DP_INTF0, MT6897_OVLSYS_OVL_CON,
++		    MT6897_OVL2_2L_TO_BLEND_CROSSBAR2 | MT6897_OVL2_2L_TO_BG_CROSSBAR2,
++		    MT6897_OVL2_2L_TO_BLEND_CROSSBAR2),
++	MMSYS_ROUTE(OVL_2L2, DP_INTF0, MT6897_OVL_BLEND_CROSSBAR2_MOUT_EN,
++		    MT6897_OVL2_2L_TO_DLO_RELAY5, MT6897_OVL2_2L_TO_DLO_RELAY5),
+ };
+ 
+ static const struct mtk_mmsys_routes mt6897_ovlsys1_routing_table[] = {
+diff --git a/drivers/soc/mediatek/mtk-mutex.c b/drivers/soc/mediatek/mtk-mutex.c
+index 24a257030..795455036 100644
+--- a/drivers/soc/mediatek/mtk-mutex.c
++++ b/drivers/soc/mediatek/mtk-mutex.c
+@@ -64,9 +64,13 @@
+ #define MT8186_MUTEX_MOD_DISP_RDMA1		17
+ 
+ #define MT6897_MUTEX_MOD_DISP_OVL0_2L		0
++#define MT6897_MUTEX_MOD_DISP_OVL2_2L		2
+ #define MT6897_MUTEX_MOD_OVLSYS_DLO_ASYNC3	15
++#define MT6897_MUTEX_MOD_OVLSYS_DLO_ASYNC5	17
+ 
+ #define MT6897_MUTEX_MOD_DISP_DLI_ASYNC0	9
++#define MT6897_MUTEX_MOD_DISP_DLI_ASYNC2	11
++#define MT6897_MUTEX_MOD_DISP_DP_INTF0		17
+ #define MT6897_MUTEX_MOD_DISP_DSC0		18
+ #define MT6897_MUTEX_MOD_DISP_DSI0		20
+ 
+@@ -333,6 +337,10 @@
+ #define MT6897_OVLSYS_MUTEX_EOF_DSI0		(MT6897_OVLSYS_MUTEX_SOF_DSI0 << 6)
+ #define MT6897_OVLSYS_MUTEX_SOF_DSI1		2
+ #define MT6897_OVLSYS_MUTEX_EOF_DSI1		(MT6897_OVLSYS_MUTEX_SOF_DSI1 << 6)
++#define MT6897_MUTEX_SOF_DP_INTF0		2
++#define MT6897_MUTEX_EOF_DP_INTF0		(MT6897_MUTEX_SOF_DP_INTF0 << 6)
++#define MT6897_OVLSYS_MUTEX_SOF_DP_INTF0	3
++#define MT6897_OVLSYS_MUTEX_EOF_DP_INTF0	(MT6897_OVLSYS_MUTEX_SOF_DP_INTF0 << 6)
+ 
+ #define MT8183_MUTEX_EOF_DSI0			(MT8183_MUTEX_SOF_DSI0 << 6)
+ #define MT8183_MUTEX_EOF_DPI0			(MT8183_MUTEX_SOF_DPI0 << 6)
+@@ -371,6 +379,11 @@ struct mtk_mutex_data {
+ 	const u8 *mutex_mod_relay;
+ 	/* The DSI host of this controller is one of the modules as well */
+ 	const u8 mutex_mod_dsi;
++	/*
++	 * The other outputs of this controller with an entry in mutex_mod are
++	 * modules as well, with the relay of mutex_mod_relay they come in on
++	 */
++	const bool mutex_mod_output;
+ 	const u8 *mutex_table_mod;
+ 	const u16 *mutex_sof;
+ 	const u16 mutex_mod_reg;
+@@ -430,21 +443,25 @@ static const u8 mt2712_mutex_mod[DDP_COMPONENT_ID_MAX] = {
+ static const u8 mt6897_dispsys_mutex_mod[DDP_COMPONENT_ID_MAX] = {
+ 	[DDP_COMPONENT_DSC0] = MT6897_MUTEX_MOD_DISP_DSC0,
+ 	[DDP_COMPONENT_DSC1] = MT6897_MUTEX_MOD_DISP_DSC0,
++	[DDP_COMPONENT_DP_INTF0] = MT6897_MUTEX_MOD_DISP_DP_INTF0,
+ };
+ 
+ static const u8 mt6897_dispsys_mutex_mod_relay[DDP_COMPONENT_ID_MAX] = {
+ 	[DDP_COMPONENT_DSC0] = MT6897_MUTEX_MOD_DISP_DLI_ASYNC0,
+ 	[DDP_COMPONENT_DSC1] = MT6897_MUTEX_MOD_DISP_DLI_ASYNC0,
++	[DDP_COMPONENT_DP_INTF0] = MT6897_MUTEX_MOD_DISP_DLI_ASYNC2,
+ };
+ 
+ static const u8 mt6897_ovlsys_mutex_mod[DDP_COMPONENT_ID_MAX] = {
+ 	[DDP_COMPONENT_OVL_2L0] = MT6897_MUTEX_MOD_DISP_OVL0_2L,
+ 	[DDP_COMPONENT_OVL_2L1] = MT6897_MUTEX_MOD_DISP_OVL0_2L,
++	[DDP_COMPONENT_OVL_2L2] = MT6897_MUTEX_MOD_DISP_OVL2_2L,
+ };
+ 
+ static const u8 mt6897_ovlsys_mutex_mod_relay[DDP_COMPONENT_ID_MAX] = {
+ 	[DDP_COMPONENT_OVL_2L0] = MT6897_MUTEX_MOD_OVLSYS_DLO_ASYNC3,
+ 	[DDP_COMPONENT_OVL_2L1] = MT6897_MUTEX_MOD_OVLSYS_DLO_ASYNC3,
++	[DDP_COMPONENT_OVL_2L2] = MT6897_MUTEX_MOD_OVLSYS_DLO_ASYNC5,
+ };
+ 
+ static const u8 mt8167_mutex_mod[DDP_COMPONENT_ID_MAX] = {
+@@ -731,12 +748,15 @@ static const u16 mt6795_mutex_sof[DDP_MUTEX_SOF_MAX] = {
+ static const u16 mt6897_dispsys_mutex_sof[DDP_MUTEX_SOF_MAX] = {
+ 	[MUTEX_SOF_SINGLE_MODE] = MUTEX_SOF_SINGLE_MODE,
+ 	[MUTEX_SOF_DSI0] = MT6897_MUTEX_SOF_DSI0 | MT6897_MUTEX_EOF_DSI0,
++	[MUTEX_SOF_DP_INTF0] = MT6897_MUTEX_SOF_DP_INTF0 | MT6897_MUTEX_EOF_DP_INTF0,
+ };
+ 
+ static const u16 mt6897_ovlsys_mutex_sof[DDP_MUTEX_SOF_MAX] = {
+ 	[MUTEX_SOF_SINGLE_MODE] = MUTEX_SOF_SINGLE_MODE,
+ 	[MUTEX_SOF_DSI0] = MT6897_OVLSYS_MUTEX_SOF_DSI0 | MT6897_OVLSYS_MUTEX_EOF_DSI0,
+ 	[MUTEX_SOF_DSI1] = MT6897_OVLSYS_MUTEX_SOF_DSI1 | MT6897_OVLSYS_MUTEX_EOF_DSI1,
++	[MUTEX_SOF_DP_INTF0] = MT6897_OVLSYS_MUTEX_SOF_DP_INTF0 |
++			       MT6897_OVLSYS_MUTEX_EOF_DP_INTF0,
+ };
+ 
+ static const u16 mt8167_mutex_sof[DDP_MUTEX_SOF_MAX] = {
+@@ -823,6 +843,7 @@ static const struct mtk_mutex_data mt6897_dispsys_mutex_driver_data = {
+ 	.mutex_mod = mt6897_dispsys_mutex_mod,
+ 	.mutex_mod_relay = mt6897_dispsys_mutex_mod_relay,
+ 	.mutex_mod_dsi = MT6897_MUTEX_MOD_DISP_DSI0,
++	.mutex_mod_output = true,
+ 	.mutex_sof = mt6897_dispsys_mutex_sof,
+ 	.mutex_mod_reg = MT8183_MUTEX0_MOD0,
+ 	.mutex_mod1_reg = MT8183_MUTEX0_MOD1,
+@@ -1075,6 +1096,15 @@ void mtk_mutex_add_comp(struct mtk_mutex *mutex,
+ 		writel_relaxed(reg, mtx->regs + offset);
+ 	}
+ 
++	if (mtx->data->mutex_mod_output && mtx->data->mutex_mod[id]) {
++		offset = DISP_REG_MUTEX_MOD(mtx, mtx->data->mutex_mod[id], mutex->id);
++		reg = readl_relaxed(mtx->regs + offset);
++		reg |= BIT(mtx->data->mutex_mod[id] % 32);
++		if (mtx->data->mutex_mod_relay && mtx->data->mutex_mod_relay[id])
++			reg |= BIT(mtx->data->mutex_mod_relay[id] % 32);
++		writel_relaxed(reg, mtx->regs + offset);
++	}
++
+ 	writel_relaxed(mtx->data->mutex_sof[sof_id],
+ 		       mtx->regs +
+ 		       DISP_REG_MUTEX_SOF(mtx->data->mutex_sof_reg, mutex->id));
+@@ -1112,6 +1142,14 @@ void mtk_mutex_remove_comp(struct mtk_mutex *mutex,
+ 			reg &= ~BIT(mtx->data->mutex_mod_dsi % 32);
+ 			writel_relaxed(reg, mtx->regs + offset);
+ 		}
++		if (mtx->data->mutex_mod_output && mtx->data->mutex_mod[id]) {
++			offset = DISP_REG_MUTEX_MOD(mtx, mtx->data->mutex_mod[id], mutex->id);
++			reg = readl_relaxed(mtx->regs + offset);
++			reg &= ~BIT(mtx->data->mutex_mod[id] % 32);
++			if (mtx->data->mutex_mod_relay && mtx->data->mutex_mod_relay[id])
++				reg &= ~BIT(mtx->data->mutex_mod_relay[id] % 32);
++			writel_relaxed(reg, mtx->regs + offset);
++		}
+ 		break;
+ 	default:
+ 		offset = DISP_REG_MUTEX_MOD(mtx, mtx->data->mutex_mod[id], mutex->id);

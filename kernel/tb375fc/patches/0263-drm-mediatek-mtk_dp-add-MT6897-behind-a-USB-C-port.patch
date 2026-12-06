@@ -1,0 +1,474 @@
+From: buntOS contributors
+Subject: [PATCH] drm/mediatek: mtk_dp: add MT6897 behind a USB-C port
+
+The DisplayPort transmitter of MT6897 is that of MT8195: same registers, same
+PHY and the same driving parameters (the board's dptx,phy-params never reach
+the vendor driver, which reads dptx,phy_params and falls back to these). What
+differs, from the vendor kernel of the same SoC:
+
+- Its supply is voted for in the PMIC (mediatek,vs-voter = <&pmic reg mask>),
+  from power on to power off.
+- The TF-A takes the video mute as an SMC64 call with its own command, the
+  command and parameter again in x3 and a magic in x4. The vendor toggles bit 4
+  of 0x402c after it.
+- A different value of MTK_DP_ENC1_P0_3368, and analog settings of the PHY.
+- No calibration: the vendor's efuse read is commented out. Without an efuse
+  format the PHY keeps its reset values.
+
+- The vendor also powers the TPLL and the lanes in the PHY (0x1010).
+
+It sits behind a USB-C port with no HPD line. As an orientation switch, it swaps
+the AUX pair for a reversed plug. The HPD of the sink comes in a PD message and
+an out-of-band event of the connector. hpd_notify keeps it, forces the HPD of
+the transmitter and raises the software interrupt the line would have, as the
+vendor does. The forced HPD does not show in the debounced level, so that state
+stands for the level, and detect answers from it: a failed AUX read must not
+take the HPD back through hpd_notify.
+
+
+---
+ drivers/gpu/drm/mediatek/mtk_dp.c | 260 ++++++++++++++++++++++++++++++++++++--
+ 1 file changed, 252 insertions(+), 8 deletions(-)
+
+diff --git a/drivers/gpu/drm/mediatek/mtk_dp.c b/drivers/gpu/drm/mediatek/mtk_dp.c
+index eefbc7e0f..7c74d14e7 100644
+--- a/drivers/gpu/drm/mediatek/mtk_dp.c
++++ b/drivers/gpu/drm/mediatek/mtk_dp.c
+@@ -30,6 +30,7 @@
+ #include <linux/pm_runtime.h>
+ #include <linux/regmap.h>
+ #include <linux/soc/mediatek/mtk_sip_svc.h>
++#include <linux/usb/typec_mux.h>
+ #include <sound/hdmi-codec.h>
+ #include <video/videomode.h>
+ 
+@@ -38,6 +39,32 @@
+ #define MTK_DP_SIP_CONTROL_AARCH32	MTK_SIP_SMC_CMD(0x523)
+ #define MTK_DP_SIP_ATF_EDP_VIDEO_UNMUTE	(BIT(0) | BIT(5))
+ #define MTK_DP_SIP_ATF_VIDEO_UNMUTE	BIT(5)
++/* The SMC of the TF-A of MT6897 phones and tablets: cmd and p1 again in x3, a magic in x4 */
++#define MTK_DP_SIP_CONTROL_AARCH64	(0xc2000000 | 0x523)
++#define MT6897_DP_SIP_VIDEO_UNMUTE	0x21
++#define MT6897_DP_SIP_MAGIC		0xfefd
++
++/* The supply of the PHY is voted for in the PMIC: one bit per user, set and clear registers */
++#define MTK_DP_VS_VOTER_SET		1
++#define MTK_DP_VS_VOTER_CLR		2
++
++/* Without a HPD line from the connector, the HPD of a USB-C port comes from PD */
++#define MTK_DP_HPD_OVR_EN		BIT(0)
++#define MTK_DP_HPD_SET			BIT(1)
++/* The AUX pair of a USB-C port swaps with the orientation of the plug */
++#define MTK_DP_AUX_P0_360C		0x360c
++#define MTK_DP_AUX_PN_SWAP_360C		BIT(15)
++#define MTK_DP_AUX_P0_3680		0x3680
++#define MTK_DP_AUX_PN_SWAP_3680		BIT(0)
++/* Software interrupts: what the HPD line would have raised */
++#define MTK_DP_TRANS_P0_35C0		0x35c0
++#define MTK_DP_TRANS_P0_35C4		0x35c4
++#define MTK_DP_SW_IRQ_HPD		(MTK_DP_HPD_DISCONNECT | MTK_DP_HPD_CONNECT | \
++					 MTK_DP_HPD_INTERRUPT)
++#define MTK_DP_PHY_PWR_MT6897		0x1010
++#define MTK_DP_PHY_PWR_TPLL_LANES	0x7
++#define MTK_DP_SEC_402C			0x402c
++#define MTK_DP_SEC_VIDEO_MUTE_UPDATE	BIT(4)
+ 
+ #define MTK_DP_THREAD_CABLE_STATE_CHG	BIT(0)
+ #define MTK_DP_THREAD_HPD_EVENT		BIT(1)
+@@ -101,6 +128,10 @@ struct mtk_dp_efuse_fmt {
+ struct mtk_dp {
+ 	bool enabled;
+ 	bool need_debounce;
++	/* The AUX pair of a USB-C port, swapped for a reversed plug */
++	bool aux_swap;
++	/* The HPD of the sink on a USB-C port, from PD */
++	bool usbc_hpd;
+ 	int irq;
+ 	u8 max_lanes;
+ 	u8 max_linkrate;
+@@ -134,12 +165,27 @@ struct mtk_dp {
+ 	struct device *codec_dev;
+ 	/* protect the plugged_cb as it's used in both bridge ops and audio */
+ 	struct mutex update_plugged_status_lock;
++
++	/* The vote for the supply of the PHY in the PMIC */
++	struct regmap *vs_voter;
++	u32 vs_voter_reg;
++	u32 vs_voter_mask;
++
++	/* The orientation of the plug of a USB-C port */
++	struct typec_switch_dev *typec_sw;
+ };
+ 
+ struct mtk_dp_data {
+ 	int bridge_type;
+ 	unsigned int smc_cmd;
++	/* The TF-A takes the MT6897 form of the SMC */
++	bool smc_mt6897;
++	/* NULL: no calibration in the efuses, the PHY keeps its reset values */
+ 	const struct mtk_dp_efuse_fmt *efuse_fmt;
++	/* The value of MTK_DP_ENC1_P0_3368, or 0 for DP_ENC1_P0_3368_VAL */
++	u16 enc1_3368_val;
++	/* Analog settings of the PHY on top of the reset values */
++	bool phy_analog_mt6897;
+ 	bool audio_supported;
+ 	bool audio_pkt_in_hblank_area;
+ 	u16 audio_m_div2_bit;
+@@ -612,7 +658,8 @@ static void mtk_dp_setup_encoder(struct mtk_dp *mtk_dp)
+ 	mtk_dp_update_bits(mtk_dp, MTK_DP_ENC1_P0_3364,
+ 			   FIFO_READ_START_POINT_DP_ENC1_P0_VAL << 12,
+ 			   FIFO_READ_START_POINT_DP_ENC1_P0_MASK);
+-	mtk_dp_write(mtk_dp, MTK_DP_ENC1_P0_3368, DP_ENC1_P0_3368_VAL);
++	mtk_dp_write(mtk_dp, MTK_DP_ENC1_P0_3368,
++		     mtk_dp->data->enc1_3368_val ?: DP_ENC1_P0_3368_VAL);
+ }
+ 
+ static void mtk_dp_pg_enable(struct mtk_dp *mtk_dp, bool enable)
+@@ -1171,6 +1218,9 @@ static void mtk_dp_get_calibration_data(struct mtk_dp *mtk_dp)
+ 	int i;
+ 	size_t len;
+ 
++	if (!mtk_dp->data->efuse_fmt)
++		return;
++
+ 	cell = nvmem_cell_get(dev, "dp_calibration_data");
+ 	if (IS_ERR(cell)) {
+ 		dev_warn(dev, "Failed to get nvmem cell dp_calibration_data\n");
+@@ -1221,6 +1271,9 @@ static void mtk_dp_set_calibration_data(struct mtk_dp *mtk_dp)
+ {
+ 	u32 *cal_data = mtk_dp->cal_data;
+ 
++	if (!mtk_dp->data->efuse_fmt)
++		return;
++
+ 	mtk_dp_update_bits(mtk_dp, DP_PHY_GLB_DPAUX_TX,
+ 			   cal_data[MTK_DP_CAL_CLKTX_IMPSE] << 20,
+ 			   RG_CKM_PT0_CKTX_IMPSEL);
+@@ -1277,6 +1330,9 @@ static int mtk_dp_phy_configure(struct mtk_dp *mtk_dp,
+ 	mtk_dp_set_calibration_data(mtk_dp);
+ 	mtk_dp_update_bits(mtk_dp, MTK_DP_TOP_PWR_STATE,
+ 			   DP_PWR_STATE_BANDGAP_TPLL_LANE, DP_PWR_STATE_MASK);
++	/* The vendor kernel powers the TPLL and the lanes in the PHY as well */
++	if (mtk_dp->data->phy_analog_mt6897)
++		mtk_dp_write(mtk_dp, MTK_DP_PHY_PWR_MT6897, MTK_DP_PHY_PWR_TPLL_LANES);
+ 
+ 	return 0;
+ }
+@@ -1332,9 +1388,19 @@ static void mtk_dp_video_mute(struct mtk_dp *mtk_dp, bool enable)
+ 			   VIDEO_MUTE_SEL_DP_ENC0_P0 |
+ 			   VIDEO_MUTE_SW_DP_ENC0_P0);
+ 
+-	arm_smccc_smc(MTK_DP_SIP_CONTROL_AARCH32,
+-		      mtk_dp->data->smc_cmd, enable,
+-		      0, 0, 0, 0, 0, &res);
++	if (mtk_dp->data->smc_mt6897) {
++		arm_smccc_smc(MTK_DP_SIP_CONTROL_AARCH64, mtk_dp->data->smc_cmd, enable,
++			      mtk_dp->data->smc_cmd << 16 | enable, MT6897_DP_SIP_MAGIC,
++			      0, 0, 0, &res);
++		/* The vendor kernel toggles this after the call */
++		mtk_dp_update_bits(mtk_dp, MTK_DP_SEC_402C, 0, MTK_DP_SEC_VIDEO_MUTE_UPDATE);
++		mtk_dp_update_bits(mtk_dp, MTK_DP_SEC_402C, MTK_DP_SEC_VIDEO_MUTE_UPDATE,
++				   MTK_DP_SEC_VIDEO_MUTE_UPDATE);
++	} else {
++		arm_smccc_smc(MTK_DP_SIP_CONTROL_AARCH32,
++			      mtk_dp->data->smc_cmd, enable,
++			      0, 0, 0, 0, 0, &res);
++	}
+ 
+ 	dev_dbg(mtk_dp->dev, "smc cmd: 0x%x, p1: %s, ret: 0x%lx-0x%lx\n",
+ 		mtk_dp->data->smc_cmd, enable ? "enable" : "disable", res.a0, res.a1);
+@@ -1389,6 +1455,41 @@ static void mtk_dp_aux_panel_poweron(struct mtk_dp *mtk_dp, bool pwron)
+ 	}
+ }
+ 
++static void mtk_dp_vs_vote(struct mtk_dp *mtk_dp, bool on)
++{
++	if (!mtk_dp->vs_voter)
++		return;
++
++	regmap_write(mtk_dp->vs_voter, mtk_dp->vs_voter_reg +
++		     (on ? MTK_DP_VS_VOTER_SET : MTK_DP_VS_VOTER_CLR), mtk_dp->vs_voter_mask);
++}
++
++static void mtk_dp_set_aux_swap(struct mtk_dp *mtk_dp)
++{
++	if (!mtk_dp->typec_sw)
++		return;
++
++	mtk_dp_update_bits(mtk_dp, MTK_DP_AUX_P0_360C,
++			   mtk_dp->aux_swap ? MTK_DP_AUX_PN_SWAP_360C : 0,
++			   MTK_DP_AUX_PN_SWAP_360C);
++	mtk_dp_update_bits(mtk_dp, MTK_DP_AUX_P0_3680,
++			   mtk_dp->aux_swap ? MTK_DP_AUX_PN_SWAP_3680 : 0,
++			   MTK_DP_AUX_PN_SWAP_3680);
++}
++
++/* The vendor kernel's analog settings of the MT6897 PHY, from its CTP tests */
++static void mtk_dp_set_phy_analog(struct mtk_dp *mtk_dp)
++{
++	if (!mtk_dp->data->phy_analog_mt6897)
++		return;
++
++	mtk_dp_update_bits(mtk_dp, 0x003c, 0x4 << 24, GENMASK(28, 24));
++	mtk_dp_update_bits(mtk_dp, 0x0008, 0x7 << 3, GENMASK(6, 3));
++	mtk_dp_update_bits(mtk_dp, 0x003c, BIT(23), BIT(23));
++	mtk_dp_update_bits(mtk_dp, 0x0054, BIT(23), BIT(23));
++	mtk_dp_update_bits(mtk_dp, 0x0054, 0x4 << 24, GENMASK(28, 24));
++}
++
+ static void mtk_dp_power_enable(struct mtk_dp *mtk_dp)
+ {
+ 	mtk_dp_update_bits(mtk_dp, MTK_DP_TOP_RESET_AND_PROBE,
+@@ -1405,6 +1506,10 @@ static void mtk_dp_power_enable(struct mtk_dp *mtk_dp)
+ 		     RG_DPAUX_RX_VALID_DEGLITCH_EN | RG_XTP_GLB_CKDET_EN |
+ 		     RG_DPAUX_RX_EN);
+ 	mtk_dp_update_bits(mtk_dp, MTK_DP_0034, 0, DA_CKM_CKTX0_EN_FORCE_EN);
++	mtk_dp_set_phy_analog(mtk_dp);
++	mtk_dp_set_aux_swap(mtk_dp);
++	if (mtk_dp->typec_sw)
++		mtk_dp_update_bits(mtk_dp, MTK_DP_TRANS_P0_35C4, 0, MTK_DP_SW_IRQ_HPD);
+ }
+ 
+ static void mtk_dp_power_disable(struct mtk_dp *mtk_dp)
+@@ -2026,6 +2131,18 @@ static irqreturn_t mtk_dp_hpd_event_thread(int hpd, void *dev)
+ 	return IRQ_HANDLED;
+ }
+ 
++/*
++ * Behind a USB-C port the HPD comes from PD: the forced HPD of the transmitter
++ * does not show in its debounced level, which the vendor kernel ignores there too.
++ */
++static bool mtk_dp_hpd_level(struct mtk_dp *mtk_dp)
++{
++	if (mtk_dp->typec_sw)
++		return mtk_dp->usbc_hpd;
++
++	return mtk_dp_read(mtk_dp, MTK_DP_TRANS_P0_3414) & HPD_DB_DP_TRANS_P0_MASK;
++}
++
+ static irqreturn_t mtk_dp_hpd_event(int hpd, void *dev)
+ {
+ 	struct mtk_dp *mtk_dp = dev;
+@@ -2051,8 +2168,7 @@ static irqreturn_t mtk_dp_hpd_event(int hpd, void *dev)
+ 	spin_unlock_irqrestore(&mtk_dp->irq_thread_lock, flags);
+ 
+ 	if (cable_sta_chg) {
+-		if (!!(mtk_dp_read(mtk_dp, MTK_DP_TRANS_P0_3414) &
+-		       HPD_DB_DP_TRANS_P0_MASK))
++		if (mtk_dp_hpd_level(mtk_dp))
+ 			mtk_dp->train_info.cable_plugged_in = true;
+ 		else
+ 			mtk_dp->train_info.cable_plugged_in = false;
+@@ -2067,7 +2183,8 @@ static int mtk_dp_wait_hpd_asserted(struct drm_dp_aux *mtk_aux, unsigned long wa
+ 	u32 val;
+ 	int ret;
+ 
+-	ret = regmap_read_poll_timeout(mtk_dp->regs, MTK_DP_TRANS_P0_3414,
++	ret = mtk_dp->typec_sw ? (mtk_dp->usbc_hpd ? 0 : -ETIMEDOUT) :
++	      regmap_read_poll_timeout(mtk_dp->regs, MTK_DP_TRANS_P0_3414,
+ 				       val, !!(val & HPD_DB_DP_TRANS_P0_MASK),
+ 				       wait_us / 100, wait_us);
+ 	if (ret) {
+@@ -2086,6 +2203,68 @@ static int mtk_dp_wait_hpd_asserted(struct drm_dp_aux *mtk_aux, unsigned long wa
+ 	return 0;
+ }
+ 
++/* mediatek,vs-voter = <&pmic reg mask>: the regmap of the SPMI PMIC that holds the voter */
++static int mtk_dp_parse_vs_voter(struct mtk_dp *mtk_dp)
++{
++	struct device *dev = mtk_dp->dev;
++	struct of_phandle_args args;
++	struct platform_device *pdev;
++	struct device_node *child;
++	int ret;
++
++	ret = of_parse_phandle_with_fixed_args(dev->of_node, "mediatek,vs-voter", 2, 0, &args);
++	if (ret == -ENOENT)
++		return 0;
++	if (ret)
++		return ret;
++	mtk_dp->vs_voter_reg = args.args[0];
++	mtk_dp->vs_voter_mask = args.args[1];
++
++	/* The functions of the PMIC are platform devices on its regmap */
++	child = of_get_next_available_child(args.np, NULL);
++	of_node_put(args.np);
++	pdev = child ? of_find_device_by_node(child) : NULL;
++	of_node_put(child);
++	if (!pdev)
++		return -EPROBE_DEFER;
++	mtk_dp->vs_voter = dev_get_regmap(pdev->dev.parent, NULL);
++	put_device(&pdev->dev);
++
++	return mtk_dp->vs_voter ? 0 : -EPROBE_DEFER;
++}
++
++static int mtk_dp_typec_switch_set(struct typec_switch_dev *sw,
++				   enum typec_orientation orientation)
++{
++	struct mtk_dp *mtk_dp = typec_switch_get_drvdata(sw);
++
++	/* With nothing attached the AUX pair stays as it was */
++	if (orientation == TYPEC_ORIENTATION_NONE)
++		return 0;
++
++	mtk_dp->aux_swap = orientation == TYPEC_ORIENTATION_REVERSE;
++	if (pm_runtime_active(mtk_dp->dev))
++		mtk_dp_set_aux_swap(mtk_dp);
++
++	return 0;
++}
++
++static int mtk_dp_register_typec_switch(struct mtk_dp *mtk_dp)
++{
++	struct typec_switch_desc sw_desc = { };
++
++	if (!IS_REACHABLE(CONFIG_TYPEC) ||
++	    !of_property_read_bool(mtk_dp->dev->of_node, "orientation-switch"))
++		return 0;
++
++	sw_desc.drvdata = mtk_dp;
++	sw_desc.fwnode = dev_fwnode(mtk_dp->dev);
++	sw_desc.set = mtk_dp_typec_switch_set;
++	mtk_dp->typec_sw = typec_switch_register(mtk_dp->dev, &sw_desc);
++
++	return PTR_ERR_OR_ZERO(mtk_dp->typec_sw);
++}
++
+ static int mtk_dp_dt_parse(struct mtk_dp *mtk_dp,
+ 			   struct platform_device *pdev)
+ {
+@@ -2123,7 +2302,7 @@ static int mtk_dp_dt_parse(struct mtk_dp *mtk_dp,
+ 
+ 	mtk_dp->max_linkrate = drm_dp_link_rate_to_bw_code(linkrate * 100);
+ 
+-	return 0;
++	return mtk_dp_parse_vs_voter(mtk_dp);
+ }
+ 
+ static void mtk_dp_update_plugged_status(struct mtk_dp *mtk_dp)
+@@ -2149,6 +2328,13 @@ mtk_dp_bdg_detect(struct drm_bridge *bridge, struct drm_connector *connector)
+ 	if (!mtk_dp->train_info.cable_plugged_in)
+ 		return ret;
+ 
++	/*
++	 * On USB-C the sink is there when PD says so. The status goes back to
++	 * hpd_notify, which must not lose the HPD on a failed AUX read.
++	 */
++	if (mtk_dp->typec_sw)
++		return mtk_dp->usbc_hpd ? connector_status_connected : ret;
++
+ 	if (!enabled)
+ 		mtk_dp_aux_panel_poweron(mtk_dp, true);
+ 
+@@ -2291,9 +2477,12 @@ static int mtk_dp_poweron(struct mtk_dp *mtk_dp)
+ {
+ 	int ret;
+ 
++	mtk_dp_vs_vote(mtk_dp, true);
++
+ 	ret = phy_init(mtk_dp->phy);
+ 	if (ret) {
+ 		dev_err(mtk_dp->dev, "Failed to initialize phy: %d\n", ret);
++		mtk_dp_vs_vote(mtk_dp, false);
+ 		return ret;
+ 	}
+ 
+@@ -2307,6 +2496,7 @@ static void mtk_dp_poweroff(struct mtk_dp *mtk_dp)
+ {
+ 	mtk_dp_power_disable(mtk_dp);
+ 	phy_exit(mtk_dp->phy);
++	mtk_dp_vs_vote(mtk_dp, false);
+ }
+ 
+ static int mtk_dp_bridge_attach(struct drm_bridge *bridge,
+@@ -2572,7 +2762,34 @@ static int mtk_dp_bridge_atomic_check(struct drm_bridge *bridge,
+ 	return 0;
+ }
+ 
++/*
++ * A USB-C port has no HPD line: the HPD of the sink comes in a PD message, and
++ * an out-of-band event of the connector brings it here. Forcing the HPD of the
++ * transmitter lets it follow the sink as if it came on the line.
++ */
++static void mtk_dp_bridge_hpd_notify(struct drm_bridge *bridge,
++				     struct drm_connector *connector,
++				     enum drm_connector_status status)
++{
++	struct mtk_dp *mtk_dp = mtk_dp_from_bridge(bridge);
++	bool connected = status == connector_status_connected;
++
++	if (!mtk_dp->typec_sw || !pm_runtime_active(mtk_dp->dev) ||
++	    mtk_dp->usbc_hpd == connected)
++		return;
++
++	mtk_dp->usbc_hpd = connected;
++
++	mtk_dp_update_bits(mtk_dp, MTK_DP_TRANS_P0_3414,
++			   MTK_DP_HPD_OVR_EN | (connected ? MTK_DP_HPD_SET : 0),
++			   MTK_DP_HPD_OVR_EN | MTK_DP_HPD_SET);
++	/* As the vendor kernel does, raise the event the line would have */
++	mtk_dp_write(mtk_dp, MTK_DP_TRANS_P0_35C0,
++		     connected ? MTK_DP_HPD_CONNECT : MTK_DP_HPD_DISCONNECT);
++}
++
+ static const struct drm_bridge_funcs mtk_dp_bridge_funcs = {
++	.hpd_notify = mtk_dp_bridge_hpd_notify,
+ 	.atomic_check = mtk_dp_bridge_atomic_check,
+ 	.atomic_duplicate_state = drm_atomic_helper_bridge_duplicate_state,
+ 	.atomic_destroy_state = drm_atomic_helper_bridge_destroy_state,
+@@ -2807,6 +3024,12 @@ static int mtk_dp_probe(struct platform_device *pdev)
+ 	if (ret)
+ 		return ret;
+ 
++	ret = mtk_dp_register_typec_switch(mtk_dp);
++	if (ret) {
++		platform_device_unregister(mtk_dp->phy_dev);
++		return dev_err_probe(dev, ret, "Failed to register the orientation switch\n");
++	}
++
+ 	mtk_dp->bridge.of_node = dev->of_node;
+ 	mtk_dp->bridge.type = mtk_dp->data->bridge_type;
+ 
+@@ -2870,6 +3093,8 @@ static void mtk_dp_remove(struct platform_device *pdev)
+ 	pm_runtime_disable(&pdev->dev);
+ 	if (mtk_dp->data->bridge_type != DRM_MODE_CONNECTOR_eDP)
+ 		timer_delete_sync(&mtk_dp->debounce_timer);
++	if (!IS_ERR_OR_NULL(mtk_dp->typec_sw))
++		typec_switch_unregister(mtk_dp->typec_sw);
+ 	platform_device_unregister(mtk_dp->phy_dev);
+ 	if (mtk_dp->audio_pdev)
+ 		platform_device_unregister(mtk_dp->audio_pdev);
+@@ -2904,6 +3129,21 @@ static int mtk_dp_resume(struct device *dev)
+ 
+ static SIMPLE_DEV_PM_OPS(mtk_dp_pm_ops, mtk_dp_suspend, mtk_dp_resume);
+ 
++/*
++ * Same transmitter and PHY as MT8195, behind the USB-C port. The vendor kernel
++ * reads no calibration: its efuse read is commented out.
++ */
++static const struct mtk_dp_data mt6897_dp_data = {
++	.bridge_type = DRM_MODE_CONNECTOR_DisplayPort,
++	.smc_cmd = MT6897_DP_SIP_VIDEO_UNMUTE,
++	.smc_mt6897 = true,
++	.audio_supported = false,
++	.audio_m_div2_bit = MT8195_AUDIO_M_CODE_MULT_DIV_SEL_DP_ENC0_P0_DIV_2,
++	/* BS_FOLLOW_SEL and a BS2BS mode of 4 on top of the others */
++	.enc1_3368_val = 0xc111,
++	.phy_analog_mt6897 = true,
++};
++
+ static const struct mtk_dp_data mt8188_dp_data = {
+ 	.bridge_type = DRM_MODE_CONNECTOR_DisplayPort,
+ 	.smc_cmd = MTK_DP_SIP_ATF_VIDEO_UNMUTE,
+@@ -2930,6 +3170,10 @@ static const struct mtk_dp_data mt8195_dp_data = {
+ };
+ 
+ static const struct of_device_id mtk_dp_of_match[] = {
++	{
++		.compatible = "mediatek,mt6897-dp-tx",
++		.data = &mt6897_dp_data,
++	},
+ 	{
+ 		.compatible = "mediatek,mt8188-edp-tx",
+ 		.data = &mt8195_edp_data,

@@ -1,0 +1,126 @@
+From: buntOS contributors
+Subject: [PATCH] usb: typec: mux: mtk-usb-dp-selector: switch the lanes for DisplayPort
+
+The selector also gives the SuperSpeed lanes to the DisplayPort transmitter.
+The vendor kernel sets bit 19 for the pin assignments with four DisplayPort
+lanes (C and E) and clears it for D, where USB 3 keeps two lanes.
+
+Register a Type-C mode switch that does the same from the state of the
+DisplayPort alternate mode, and clears the bit for any other state.
+
+Tested on the TB375FC with a Samsung monitor on a USB-C cable: the port enters
+DisplayPort mode with pin assignment C and the register reads 0x000c0013 with
+the plug reversed.
+
+---
+ drivers/usb/typec/mux/mtk-usb-dp-selector.c | 47 ++++++++++++++++++++++++++---
+ 1 file changed, 43 insertions(+), 4 deletions(-)
+
+diff --git a/drivers/usb/typec/mux/mtk-usb-dp-selector.c b/drivers/usb/typec/mux/mtk-usb-dp-selector.c
+index ab365903b..c7dcd988b 100644
+--- a/drivers/usb/typec/mux/mtk-usb-dp-selector.c
++++ b/drivers/usb/typec/mux/mtk-usb-dp-selector.c
+@@ -7,12 +7,13 @@
+  * between it and the connector.
+  *
+  * As an orientation switch it puts the lanes on the USB 3 PHY and sets the
+- * flip bit for a reversed plug, so the controller can train SuperSpeed.
++ * flip bit for a reversed plug, so the controller can train SuperSpeed. As a
++ * mode switch it gives all four lanes to DisplayPort for pin assignments C and
++ * E, and two of them for D, where USB 3 keeps the other two.
+  *
+  * No documentation is public. The values are those the vendor kernel writes on
+  * the same device (register version 2): 0x13 for the USB path, bit 18 for a
+- * reversed plug (bit 11 on version 1). Bit 19 belongs to DisplayPort and is
+- * left alone here.
++ * reversed plug (bit 11 on version 1), bit 19 for four DisplayPort lanes.
+  */
+ #include <linux/bits.h>
+ #include <linux/io.h>
+@@ -20,16 +21,19 @@
+ #include <linux/mod_devicetable.h>
+ #include <linux/mutex.h>
+ #include <linux/platform_device.h>
++#include <linux/usb/typec_dp.h>
+ #include <linux/usb/typec_mux.h>
+ 
+ #define UDS_USB_PATH	0x13
+ #define UDS_USB_MASK	GENMASK(4, 0)
+ #define UDS_FLIP	BIT(18)
++#define UDS_DP_4LANE	BIT(19)
+ 
+ struct usb_dp_selector {
+ 	struct device *dev;
+ 	void __iomem *reg;
+ 	struct typec_switch_dev *sw;
++	struct typec_mux_dev *mux;
+ 	struct mutex lock;
+ };
+ 
+@@ -54,10 +58,35 @@ static int usb_dp_selector_switch_set(struct typec_switch_dev *sw,
+ 	return 0;
+ }
+ 
++static int usb_dp_selector_mux_set(struct typec_mux_dev *mux,
++				   struct typec_mux_state *state)
++{
++	struct usb_dp_selector *uds = typec_mux_get_drvdata(mux);
++	bool four_lanes = false;
++	u32 val;
++
++	if (state->alt && state->alt->svid == USB_TYPEC_DP_SID)
++		four_lanes = state->mode == TYPEC_DP_STATE_C ||
++			     state->mode == TYPEC_DP_STATE_E;
++
++	mutex_lock(&uds->lock);
++	val = readl(uds->reg);
++	if (four_lanes)
++		val |= UDS_DP_4LANE;
++	else
++		val &= ~UDS_DP_4LANE;
++	writel(val, uds->reg);
++	mutex_unlock(&uds->lock);
++
++	dev_dbg(uds->dev, "mode %lu: %#010x\n", state->mode, val);
++	return 0;
++}
++
+ static int usb_dp_selector_probe(struct platform_device *pdev)
+ {
+ 	struct device *dev = &pdev->dev;
+ 	struct typec_switch_desc sw_desc = { };
++	struct typec_mux_desc mux_desc = { };
+ 	struct usb_dp_selector *uds;
+ 	struct resource *res;
+ 
+@@ -82,6 +111,15 @@ static int usb_dp_selector_probe(struct platform_device *pdev)
+ 	if (IS_ERR(uds->sw))
+ 		return dev_err_probe(dev, PTR_ERR(uds->sw), "failed to register the switch\n");
+ 
++	mux_desc.drvdata = uds;
++	mux_desc.fwnode = dev_fwnode(dev);
++	mux_desc.set = usb_dp_selector_mux_set;
++	uds->mux = typec_mux_register(dev, &mux_desc);
++	if (IS_ERR(uds->mux)) {
++		typec_switch_unregister(uds->sw);
++		return dev_err_probe(dev, PTR_ERR(uds->mux), "failed to register the mux\n");
++	}
++
+ 	platform_set_drvdata(pdev, uds);
+ 	return 0;
+ }
+@@ -90,6 +128,7 @@ static void usb_dp_selector_remove(struct platform_device *pdev)
+ {
+ 	struct usb_dp_selector *uds = platform_get_drvdata(pdev);
+ 
++	typec_mux_unregister(uds->mux);
+ 	typec_switch_unregister(uds->sw);
+ }
+ 
+@@ -109,5 +148,5 @@ static struct platform_driver usb_dp_selector_driver = {
+ };
+ module_platform_driver(usb_dp_selector_driver);
+ 
+-MODULE_DESCRIPTION("MediaTek USB/DP selector for USB-C SuperSpeed lanes");
++MODULE_DESCRIPTION("MediaTek USB/DP selector for the USB-C SuperSpeed lanes");
+ MODULE_LICENSE("GPL");

@@ -344,6 +344,11 @@
 0252-dt-bindings-media-mediatek-add-the-MT6897-camsv-raw-capture-engine.patch
 0253-media-mediatek-add-a-driver-for-the-MT6897-camsv.patch
 0258-usb-typec-mux-add-the-MediaTek-USB-DP-selector.patch
+0259-usb-typec-mux-mtk-usb-dp-selector-switch-the-lanes-for-DisplayPort.patch
+0260-clk-mediatek-mt6897-mmsys-take-the-DisplayPort-pixel-clock-from-its-mux.patch
+0261-soc-mediatek-add-the-DisplayPort-path-of-MT6897.patch
+0262-drm-mediatek-add-the-DisplayPort-path-of-MT6897.patch
+0263-drm-mediatek-mtk_dp-add-MT6897-behind-a-USB-C-port.patch
 0900-tb375fc-adapt-the-queue-to-Linux-7.3.patch
 0901-tb375fc-put-the-SoC-Wi-Fi-DMA-hook-and-RX-interrupts-back-on-Linux-7.3.patch
 0902-tb375fc-filter-the-noisy-pen-pressure-of-the-NT36532.patch
