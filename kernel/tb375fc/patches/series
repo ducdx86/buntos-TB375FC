@@ -350,3 +350,5 @@
 0904-tb375fc-quiet-the-loudest-boot-log-lines.patch
 0905-tb375fc-keep-the-UFS-host-on-at-shutdown-so-a-restart-boots-again.patch
 0906-tb375fc-clear-the-RTC-power-enable-at-shutdown-so-a-power-off-cuts-the-power.patch
+0907-tb375fc-let-the-USB-DP-selector-touch-only-the-flip-bit.patch
+0908-tb375fc-usb-mtu3-hold-the-SPM-resource-requests-and-let-the-host-finish-a-disconnect.patch

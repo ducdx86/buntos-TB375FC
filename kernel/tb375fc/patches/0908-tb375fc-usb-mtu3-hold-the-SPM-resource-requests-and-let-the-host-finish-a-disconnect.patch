@@ -1,0 +1,161 @@
+From: buntOS TB375FC builder <builder@localhost>
+Subject: [PATCH] tb375fc: usb: mtu3: hold the SPM resource requests and let the host finish a disconnect
+
+Two things the vendor mtu3 does that the TB375FC needs once the controller
+can really become a host:
+
+- Hold the SPM resource requests (26 MHz, infra, APSRC, VRF18, DDR, EMI) by
+  software while the IP is powered (DT "mediatek,spm-resource-req"). Without
+  it, about ten seconds after a USB stick was unplugged UFS, I2C (gauge,
+  amplifiers), xHCI and the GPU all timed out at once. They are dropped
+  before system suspend and taken again on resume.
+- When the role goes from host back to device, wait 500 ms before taking the
+  ports away from xHCI, so that the hub thread can finish removing the
+  devices. Otherwise a command never completes and xHCI is declared dead.
+
+---
+--- a/drivers/usb/mtu3/mtu3.h	2026-12-06 10:34:18.832368040 +0000
++++ b/drivers/usb/mtu3/mtu3.h	2026-12-06 10:35:18.910157426 +0000
+@@ -243,6 +243,8 @@
+  *		disable u3port0, bit1==1 to disable u3port1,... etc
+  * @dbgfs_root: only used when supports manual dual-role switch via debugfs
+  * @force_vbus: the controller can't sense VBUS, override its VBUS input
++ * @spm_req: hold the SPM resource requests (26 MHz, infra, ...) by software
++ *		while the IP is powered
+  * @uwk_en: it's true when supports remote wakeup in host mode
+  * @uwk: syscon including usb wakeup glue layer between SSUSB IP and SPM
+  * @uwk_reg_base: the base address of the wakeup glue layer in @uwk
+@@ -268,6 +270,7 @@
+ 	int u2p_dis_msk;
+ 	int u3p_dis_msk;
+ 	bool force_vbus;
++	bool spm_req;
+ 	struct dentry *dbgfs_root;
+ 	/* usb wakeup for host mode */
+ 	bool uwk_en;
+--- a/drivers/usb/mtu3/mtu3_hw_regs.h	2026-12-06 10:34:18.848825947 +0000
++++ b/drivers/usb/mtu3/mtu3_hw_regs.h	2026-12-06 10:35:18.929737338 +0000
+@@ -461,6 +461,8 @@
+ #define U3D_SSUSB_IP_DEV_CAP	(SSUSB_SIFSLV_IPPC_BASE + 0x0028)
+ #define U3D_SSUSB_OTG_INT_EN	(SSUSB_SIFSLV_IPPC_BASE + 0x002C)
+ #define U3D_SSUSB_U3_CTRL_0P	(SSUSB_SIFSLV_IPPC_BASE + 0x0030)
++#define U3D_SSUSB_SPM_CTRL	(SSUSB_SIFSLV_IPPC_BASE + 0x0040)
++#define U3D_SSUSB_SPM_CTRL_ACK	(SSUSB_SIFSLV_IPPC_BASE + 0x0044)
+ #define U3D_SSUSB_U2_CTRL_0P	(SSUSB_SIFSLV_IPPC_BASE + 0x0050)
+ #define U3D_SSUSB_REF_CK_CTRL	(SSUSB_SIFSLV_IPPC_BASE + 0x008C)
+ #define U3D_SSUSB_DEV_RST_CTRL	(SSUSB_SIFSLV_IPPC_BASE + 0x0098)
+@@ -517,6 +519,18 @@
+ #define SSUSB_VBUS_CHG_INT_A_EN		BIT(7)
+ #define SSUSB_VBUS_CHG_INT_B_EN		BIT(6)
+ 
++/* U3D_SSUSB_SPM_CTRL */
++#define SSUSB_SPM_EMI_EN		BIT(6)
++#define SSUSB_SPM_DDR_EN		BIT(4)
++#define SSUSB_SPM_VRF18_REQ		BIT(3)
++#define SSUSB_SPM_APSRC_REQ		BIT(2)
++#define SSUSB_SPM_INFRA_REQ		BIT(1)
++#define SSUSB_SPM_SRCCLKENA		BIT(0)
++#define SSUSB_SPM_REQ_MSK \
++	(SSUSB_SPM_SRCCLKENA | SSUSB_SPM_INFRA_REQ | SSUSB_SPM_APSRC_REQ | \
++	 SSUSB_SPM_VRF18_REQ | SSUSB_SPM_DDR_EN | SSUSB_SPM_EMI_EN)
++#define SSUSB_SPM_FORCE_HW_REQ_MSK	GENMASK(14, 8)
++
+ /* U3D_SSUSB_U3_CTRL_0P */
+ #define SSUSB_U3_PORT_SSP_SPEED	BIT(9)
+ #define SSUSB_U3_PORT_DUAL_MODE	BIT(7)
+--- a/drivers/usb/mtu3/mtu3_plat.c	2026-12-06 10:34:18.837116010 +0000
++++ b/drivers/usb/mtu3/mtu3_plat.c	2026-12-06 10:35:18.917470093 +0000
+@@ -128,6 +128,36 @@
+ 		phy_power_off(ssusb->phys[i]);
+ }
+ 
++/*
++ * Some SoCs (MT6897) let the IP ask the SPM for the 26 MHz clock, infra bus,
++ * DRAM and so on by hardware. When a host session ends the IP drops those
++ * requests, and if nothing else in the system holds them the SPM turns them
++ * off under UFS, I2C and the GPU. The vendor kernel holds them by software
++ * while the IP is on; do the same.
++ */
++static void ssusb_spm_req(struct ssusb_mtk *ssusb, bool on)
++{
++	void __iomem *ibase = ssusb->ippc_base;
++	u32 ctrl, ack;
++
++	if (!ssusb->spm_req)
++		return;
++
++	ctrl = mtu3_readl(ibase, U3D_SSUSB_SPM_CTRL);
++	ctrl &= ~SSUSB_SPM_FORCE_HW_REQ_MSK;
++	if (on)
++		ctrl |= SSUSB_SPM_REQ_MSK;
++	else
++		ctrl &= ~SSUSB_SPM_REQ_MSK;
++	mtu3_writel(ibase, U3D_SSUSB_SPM_CTRL, ctrl);
++
++	/* the EMI request is not acknowledged on MT6897; only wait for the rest */
++	if (readl_poll_timeout(ibase + U3D_SSUSB_SPM_CTRL_ACK, ack,
++			       (ack & SSUSB_SPM_SRCCLKENA) == (ctrl & SSUSB_SPM_SRCCLKENA),
++			       100, 20000))
++		dev_warn(ssusb->dev, "SPM request %#x not acknowledged (%#x)\n", ctrl, ack);
++}
++
+ static int ssusb_rscs_init(struct ssusb_mtk *ssusb)
+ {
+ 	int ret = 0;
+@@ -273,6 +303,7 @@
+ 
+ 	of_property_read_u32(node, "mediatek,u3p-dis-msk", &ssusb->u3p_dis_msk);
+ 	ssusb->force_vbus = of_property_read_bool(node, "mediatek,force-vbus");
++	ssusb->spm_req = of_property_read_bool(node, "mediatek,spm-resource-req");
+ 
+ 	if (ssusb->dr_mode == USB_DR_MODE_PERIPHERAL)
+ 		goto out;
+@@ -381,6 +412,7 @@
+ 	}
+ 
+ 	ssusb_ip_sw_reset(ssusb);
++	ssusb_spm_req(ssusb, true);
+ 	ssusb_u3_drd_check(ssusb);
+ 
+ 	if (IS_ENABLED(CONFIG_USB_MTU3_HOST))
+@@ -543,6 +575,7 @@
+ 	if (ret)
+ 		goto sleep_err;
+ 
++	ssusb_spm_req(ssusb, false);
+ 	ssusb_phy_power_off(ssusb);
+ 	clk_bulk_disable_unprepare(BULK_CLKS_CNT, ssusb->clks);
+ 	if (device_may_wakeup(dev) && (ssusb->is_host || PMSG_IS_AUTO(msg)))
+@@ -571,6 +604,7 @@
+ 	if (ret)
+ 		goto phy_err;
+ 
++	ssusb_spm_req(ssusb, true);
+ 	return resume_ip_and_ports(ssusb, msg);
+ 
+ phy_err:
+--- a/drivers/usb/mtu3/mtu3_dr.c	2026-12-06 10:34:18.842875994 +0000
++++ b/drivers/usb/mtu3/mtu3_dr.c	2026-12-06 10:35:18.923506439 +0000
+@@ -7,6 +7,7 @@
+  * Author: Chunfeng Yun <chunfeng.yun@mediatek.com>
+  */
+ 
++#include <linux/delay.h>
+ #include <linux/string_choices.h>
+ #include "mtu3.h"
+ #include "mtu3_dr.h"
+@@ -159,6 +160,14 @@
+ 		ssusb->is_host = true;
+ 		break;
+ 	case USB_ROLE_DEVICE:
++		/*
++		 * The partner is gone, but the hub thread may still be removing
++		 * its devices through xHCI commands. Taking the ports away now
++		 * leaves a command that never completes and xHCI is declared
++		 * dead, so give it time first, as the vendor driver does.
++		 */
++		if (current_role == USB_ROLE_HOST)
++			msleep(500);
+ 		ssusb_set_force_mode(ssusb, MTU3_DR_FORCE_DEVICE);
+ 		ssusb->is_host = false;
+ 		ssusb_set_vbus(otg_sx, 0);

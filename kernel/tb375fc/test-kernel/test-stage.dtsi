@@ -261,6 +261,8 @@
 	usb-role-switch;
 	// 빼면 TCPM의 역할 없음(아무것도 꽂지 않음)이 이 드라이버에는 호스트가 된다
 	role-switch-default-mode = "peripheral";
+	// 패치 0908: 호스트 세션이 끝나도 SPM 자원 요청(26 MHz, infra…)을 소프트웨어로 잡아 둔다(벤더와 같다)
+	mediatek,spm-resource-req;
 
 	port {
 		usb_role_sw: endpoint {
