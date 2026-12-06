@@ -1,0 +1,64 @@
+From: Claude <noreply@anthropic.com>
+Subject: [PATCH] tb375fc: clear the RTC power enable at shutdown so a power off cuts the power
+
+After a power off from Linux the tablet kept running with the last frame
+on the panel and needed the power key, and Wi-Fi came up broken on the
+next boot. The bootloader leaves PWREN set in BBPU of the MT6685 RTC, and
+with it set the PMIC does not cut the power after the PSCI system off.
+The MediaTek driver clears BBPU (PWREN included) at every shutdown; this
+driver did that only when an alarm was on.
+
+Clear PWREN at every shutdown, and turn the alarm off as before. Tested
+from a module on the TB375FC: a power off now really cuts the power, and
+Wi-Fi and Bluetooth come up on the next boot.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+diff -ruN a/drivers/rtc/rtc-mt6685.c b/drivers/rtc/rtc-mt6685.c
+--- a/drivers/rtc/rtc-mt6685.c	2026-12-06 04:02:49.607266968 +0000
++++ b/drivers/rtc/rtc-mt6685.c	2026-12-06 04:02:49.673633026 +0000
+@@ -786,8 +786,10 @@
+ }
+ 
+ /*
+- * An alarm left on would power the device on, with no reason to boot. Off as
+- * the MediaTek driver leaves it at every shutdown, PWREN included.
++ * As the MediaTek driver does at every shutdown: PWREN cleared and the alarm
++ * off. PWREN set keeps the PMIC from cutting the power after the PSCI system
++ * off, so a power off would leave the tablet running with a frozen screen. An
++ * alarm left on would power the device on, with no reason to boot.
+  */
+ static void mt6685_rtc_shutdown(struct platform_device *pdev)
+ {
+@@ -795,20 +797,21 @@
+ 	struct regmap *map = rtc->map;
+ 	unsigned int en;
+ 
+-	if (!rtc->irq)
+-		return;
+-
+-	disable_irq(rtc->irq);
++	if (rtc->irq)
++		disable_irq(rtc->irq);
+ 
+ 	guard(mutex)(&rtc->lock);
+ 
+-	if (!mt6685_rtc_ungate(map) &&
+-	    !regmap_read(map, MT6685_RTC_IRQ_EN, &en) &&
+-	    (en & MT6685_RTC_IRQ_EN_AL) &&
+-	    !mt6685_rtc_write_bbpu(map, 0) &&
+-	    !mt6685_rtc_update_reg(map, MT6685_RTC_IRQ_EN,
+-				   MT6685_RTC_IRQ_EN_AL, 0))
++	if (mt6685_rtc_ungate(map))
++		return;
++
++	if (!mt6685_rtc_write_bbpu(map, 0)) {
++		if (!regmap_read(map, MT6685_RTC_IRQ_EN, &en) &&
++		    (en & MT6685_RTC_IRQ_EN_AL))
++			mt6685_rtc_update_reg(map, MT6685_RTC_IRQ_EN,
++					      MT6685_RTC_IRQ_EN_AL, 0);
+ 		mt6685_rtc_trigger(map);
++	}
+ 
+ 	mt6685_rtc_gate(map);
+ }

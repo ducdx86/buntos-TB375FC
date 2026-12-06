@@ -348,3 +348,4 @@
 0902-tb375fc-filter-the-noisy-pen-pressure-of-the-NT36532.patch
 0904-tb375fc-quiet-the-loudest-boot-log-lines.patch
 0905-tb375fc-keep-the-UFS-host-on-at-shutdown-so-a-restart-boots-again.patch
+0906-tb375fc-clear-the-RTC-power-enable-at-shutdown-so-a-power-off-cuts-the-power.patch
