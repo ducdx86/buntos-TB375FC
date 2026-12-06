@@ -1,0 +1,71 @@
+From: Claude <noreply@anthropic.com>
+Subject: [PATCH] tb375fc: keep the UFS host on at shutdown so a restart boots again
+
+A restart or power off from Linux leaves the tablet black: about ten
+seconds after the kernel resets, the boot ROM shows up on USB in
+download mode (0e8d:0003), because it cannot read the boot LU, and the
+tablet only comes back when the hardware watchdog fires minutes later.
+Since that path skips a proper connsys reset, Wi-Fi and Bluetooth are
+often dead after it too.
+
+ufshcd_wl_shutdown() calls ufshcd_suspend() once the device is powered
+down and the link is off. On MediaTek that gates the UFS reference clock
+and powers off the M-PHY, a state the warm reset does not undo. The
+stock MediaTek kernel never does this at shutdown (its ufs_mtk_shutdown
+is empty, with a note that turning off power and clocks is not needed
+there).
+
+Add a host quirk that skips ufshcd_suspend() at shutdown and set it for
+MediaTek hosts. Tested on the TB375FC with the same change done from a
+module: Restart now takes about 11 s and Wi-Fi and Bluetooth come back.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+diff -ruN a/drivers/ufs/core/ufshcd.c b/drivers/ufs/core/ufshcd.c
+--- a/drivers/ufs/core/ufshcd.c	2026-12-06 03:24:08.708268836 +0000
++++ b/drivers/ufs/core/ufshcd.c	2026-12-06 03:24:08.766730708 +0000
+@@ -10927,7 +10927,8 @@
+ 	 * Next, turn off the UFS controller and the UFS regulators. Disable
+ 	 * clocks.
+ 	 */
+-	if (ufshcd_is_ufs_dev_poweroff(hba) && ufshcd_is_link_off(hba))
++	if (ufshcd_is_ufs_dev_poweroff(hba) && ufshcd_is_link_off(hba) &&
++	    !(hba->quirks & UFSHCD_QUIRK_KEEP_HOST_ON_AT_SHUTDOWN))
+ 		ufshcd_suspend(hba);
+ 
+ 	hba->is_powered = false;
+diff -ruN a/drivers/ufs/host/ufs-mediatek.c b/drivers/ufs/host/ufs-mediatek.c
+--- a/drivers/ufs/host/ufs-mediatek.c	2026-12-06 03:24:08.716519030 +0000
++++ b/drivers/ufs/host/ufs-mediatek.c	2026-12-06 03:24:14.142887682 +0000
+@@ -1286,6 +1286,14 @@
+ 	hba->quirks |= UFSHCI_QUIRK_SKIP_MANUAL_WB_FLUSH_CTRL;
+ 
+ 	hba->quirks |= UFSHCD_QUIRK_MCQ_BROKEN_INTR;
++	/*
++	 * Like the stock MediaTek kernel (empty ufs_mtk_shutdown): keep the
++	 * host, ref clock and M-PHY on at shutdown. Gating them leaves the
++	 * boot ROM unable to read UFS after a warm reset, so a reboot ends in
++	 * download mode until the hardware watchdog fires.
++	 */
++	hba->quirks |= UFSHCD_QUIRK_KEEP_HOST_ON_AT_SHUTDOWN;
++
+ 	if (host->caps & UFS_MTK_CAP_MCQ_BROKEN_RTC)
+ 		hba->quirks |= UFSHCD_QUIRK_MCQ_BROKEN_RTC;
+ 
+diff -ruN a/include/ufs/ufshcd.h b/include/ufs/ufshcd.h
+--- a/include/ufs/ufshcd.h	2026-12-06 03:24:08.700999508 +0000
++++ b/include/ufs/ufshcd.h	2026-12-06 03:24:08.764302375 +0000
+@@ -817,6 +817,13 @@
+ 	 * allowed by M-PHY spec ver 6.0.
+ 	 */
+ 	UFSHCD_QUIRK_EXTENDED_TX_EQTR_ADAPT_LENGTH_L0L1L2L3	= 1 << 28,
++
++	/*
++	 * Leave the host controller, its clocks and the PHY on at shutdown.
++	 * Some boot ROMs (MediaTek) cannot read UFS after a warm reset when
++	 * the reference clock and the M-PHY were turned off.
++	 */
++	UFSHCD_QUIRK_KEEP_HOST_ON_AT_SHUTDOWN			= 1 << 29,
+ };
+ 
+ enum ufshcd_caps {

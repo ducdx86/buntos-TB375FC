@@ -315,10 +315,8 @@
 #      세션 하나, H.264·HEVC·VP9·AV1(8비트). 디코더 클럭 먹스를 펌웨어와 함께 쓰는 절차(먹스 켜기 알림, 하드웨어 투표, 빠른 소스의 PLL)도 여기서 한다
 0221-dt-bindings-media-mediatek-add-the-MT6897-video-decoder.patch
 0222-media-mediatek-add-the-MT6897-video-decoder.patch
-
 # 0230 TB375FC pen: the stylus only reports at 120 Hz, so make 120 Hz the default
 0230-drm-panel-novatek-nt36532-prefer-120-Hz-on-the-TB375FC.patch
-
 # 0240~0243 앞 카메라 1단계(docs/tb375fc/camera.md 5.1절). MT6368 VSIM2(두 카메라의 입출력 전원)와 SmartSens SC820CS
 #      센서 드라이버. 설정표와 켜는 순서는 레노버 소스의 벤더 드라이버를 따른다. 수신부(seninf)가 아직 없어 드라이버는
 #      센서를 알아보고 켜고 끄기만 한다
@@ -326,22 +324,18 @@
 0241-regulator-mt6368-add-the-VSIM2-LDO.patch
 0242-dt-bindings-media-i2c-add-the-SmartSens-SC820CS.patch
 0243-media-i2c-add-a-driver-for-the-SmartSens-SC820CS.patch
-
 # 0244~0246 앞 카메라 2단계(docs/tb375fc/camera.md 5.2절). 카메라 클럭 블록 camsys_main과 cam_vcore의 게이트.
 #      CAM_VCORE·CAM_MAIN 전원 도메인이 이 게이트를 켜야 올라오므로 상태를 읽지 않는 연산을 쓰고, 드라이버는 커널에 넣는다
 0244-dt-bindings-clock-mediatek-add-the-MT6897-camera-clock-gates.patch
 0245-clk-mediatek-gate-add-no-set-clear-inverted-ops-without-a-status-read.patch
 0246-clk-mediatek-add-the-MT6897-camera-clock-gates.patch
-
 # 0247 전원 제어기가 도메인을 하나라도 켜기 전에 모든 도메인의 공급과 클럭을 먼저 찾는다. CAM_MAIN의 domain-supply가 첫 probe를
 #      중간에 미루면, 이미 켠 화면 쪽 도메인(MM_INFRA, DIS0, OVL0)을 정리하며 껐다가 다시 켜서 화면 반쪽이 IOMMU 오류로 검게 됐다
 0247-pmdomain-mediatek-get-domain-supplies-and-clocks-before-adding-domains.patch
-
 # 0248~0249 앞 카메라 3단계(docs/tb375fc/camera.md 5.3절). seninf(CSI 수신부)의 바인딩과 드라이버. CSI 포트 0, D-PHY 4레인,
 #      seninf1 → mux1 → cam-mux 0의 고정 길. 받는 쪽(camsv)이 아직 없어 debugfs로 켜고 끄고 상태를 본다
 0248-dt-bindings-media-mediatek-add-the-MT6897-sensor-interface.patch
 0249-media-mediatek-add-a-driver-for-the-MT6897-sensor-interface.patch
-
 # 0250~0251 IOMMU. 0250: MT6897의 멀티미디어 IOMMU는 화면 때문에 전원과 클럭이 늘 켜져 있어, 리눅스가 재워도 TLB로 번역한다.
 #      재운 채로 두면 매핑을 풀 때 TLB 비우기를 건너뛰어, 카메라 DMA 시험이 풀린 페이지에 써서 커널이 망가졌다. 깨워 둔다.
 #      0251: 카메라 DMA(larb14)의 마스터를 larb 없이 붙인다. larb14와 카메라 SMI 서브커먼 노드는 아직 없다
@@ -352,5 +346,5 @@
 0900-tb375fc-adapt-the-queue-to-Linux-7.3.patch
 0901-tb375fc-put-the-SoC-Wi-Fi-DMA-hook-and-RX-interrupts-back-on-Linux-7.3.patch
 0902-tb375fc-filter-the-noisy-pen-pressure-of-the-NT36532.patch
-0903-tb375fc-power-connsys-off-at-shutdown-so-a-restart-keeps-Wi-Fi-and-Bluetooth.patch
 0904-tb375fc-quiet-the-loudest-boot-log-lines.patch
+0905-tb375fc-keep-the-UFS-host-on-at-shutdown-so-a-restart-boots-again.patch
