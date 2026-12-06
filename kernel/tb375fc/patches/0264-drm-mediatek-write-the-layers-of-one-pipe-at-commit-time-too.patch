@@ -1,0 +1,224 @@
+From: buntOS contributors
+Subject: [PATCH] drm/mediatek: write the layers of one pipe at commit time too
+
+On the Lenovo TB375FC (MT6897), menus opened on a monitor behind the
+USB-C port flicker: single frames show bands of a half drawn picture.
+
+The DisplayPort path has one pipe, OVL_2L2 to DP_INTF0, and like the
+two pipes of the panel neither CMDQ nor a mutex that holds the shadow
+registers. It still wrote the layers from the frame done interrupt and
+sent the flip event right after. At 1920x1080 and 60 Hz the next frame
+starts a few lines after that interrupt. Counted at the interrupt, the
+handler ran while DP_INTF0 already sent lines 5 to 55 of the next frame
+in 15 to 25 percent of the flips. The layers then waited for one more
+frame while the event let the compositor render into the buffer that
+was still on screen.
+
+The overlays of MT6897 load their layers at the next start of frame by
+themselves, so give every crtc whose first overlay does that, and that
+has neither CMDQ nor shadow_register, what the two pipes have: write the
+layers at commit time and send the event once the overlays are done
+with the old buffers.
+
+With it no flip on the monitor waited for an extra vblank in 367 flips,
+and the menus no longer flicker.
+---
+ drivers/gpu/drm/mediatek/mtk_crtc.c     | 52 ++++++++++++++++---------
+ drivers/gpu/drm/mediatek/mtk_ddp_comp.c |  1 +
+ drivers/gpu/drm/mediatek/mtk_ddp_comp.h | 10 +++++
+ drivers/gpu/drm/mediatek/mtk_disp_drv.h |  1 +
+ drivers/gpu/drm/mediatek/mtk_disp_ovl.c |  7 ++++
+ 5 files changed, 53 insertions(+), 18 deletions(-)
+
+diff --git a/drivers/gpu/drm/mediatek/mtk_crtc.c b/drivers/gpu/drm/mediatek/mtk_crtc.c
+--- a/drivers/gpu/drm/mediatek/mtk_crtc.c
++++ b/drivers/gpu/drm/mediatek/mtk_crtc.c
+@@ -45,7 +45,9 @@
+  * @boot_power: this holds the power domains of the bootloader's display, which still
+  *              runs until the first commit, and keeps them on from there: the hardware
+  *              voter of MT6897 does not finish turning them off
+- * @latch_vblanks: with a second pipe, the vblanks that a flip has waited since the
++ * @write_at_commit: the layers go out at commit time, and the flip finishes once the
++ *                   overlays have loaded them (mtk_crtc_commit_update)
++ * @latch_vblanks: with @write_at_commit, the vblanks that a flip has waited since the
+  *                 layers were last written
+  * @ddp_comp_nr: number of components in ddp_comp
+  * @ddp_comp: array of pointers the mtk_ddp_comp structures used by this crtc
+@@ -82,6 +84,7 @@ struct mtk_crtc {
+ 	unsigned int			second_pipe;
+ 	unsigned int			pipe_width;
+ 	bool				boot_power;
++	bool				write_at_commit;
+ 	unsigned int			latch_vblanks;
+ 	unsigned int			ddp_comp_nr;
+ 	unsigned int			num_conn_routes;
+@@ -115,6 +118,15 @@ static inline struct mtk_crtc_state *to_mtk_crtc_state(struct drm_crtc_state *s)
+ 	return container_of(s, struct mtk_crtc_state, base);
+ }
+ 
++static bool mtk_crtc_has_cmdq(struct mtk_crtc *mtk_crtc)
++{
++#if IS_REACHABLE(CONFIG_MTK_CMDQ)
++	return mtk_crtc->cmdq_client.chan;
++#else
++	return false;
++#endif
++}
++
+ static void mtk_crtc_finish_page_flip(struct mtk_crtc *mtk_crtc)
+ {
+ 	struct drm_crtc *crtc = &mtk_crtc->base;
+@@ -855,16 +867,15 @@ static void mtk_crtc_ddp_config(struct drm_crtc *crtc,
+ }
+ 
+ /*
+- * Two pipes have no CMDQ. Their overlays keep each layer register in a shadow copy that
+- * takes the writes, and load it into the working copy at the start of the next frame,
+- * so the registers go out at once, from the commit. Writing them from the vblank
+- * interrupt instead raced the start of the next frame: a CPU slow to take the
+- * interrupt, as one coming back from a power-down idle state, wrote them after it, and
+- * the event went out while the old buffers were still on screen for another frame.
+- * The interrupt now only sends the event, once the overlays are done with the old
+- * buffers.
++ * Without CMDQ, overlays that keep each layer register in a shadow copy that takes the
++ * writes, and load it into the working copy at the start of the next frame, get the
++ * registers at once, from the commit. Writing them from the vblank interrupt instead
++ * raced the start of the next frame: a CPU slow to take the interrupt, as one coming
++ * back from a power-down idle state, wrote them after it, and the event went out while
++ * the old buffers were still on screen for another frame. The interrupt now only sends
++ * the event, once the overlays are done with the old buffers.
+  */
+-static void mtk_crtc_two_pipes_update(struct mtk_crtc *mtk_crtc, bool needs_vblank)
++static void mtk_crtc_commit_update(struct mtk_crtc *mtk_crtc, bool needs_vblank)
+ {
+ 	unsigned long flags;
+ 	int i;
+@@ -910,8 +921,8 @@ static void mtk_crtc_update_config(struct mtk_crtc *mtk_crtc, bool needs_vblank)
+ 
+ 	mutex_lock(&mtk_crtc->hw_lock);
+ 
+-	if (mtk_crtc->second_pipe) {
+-		mtk_crtc_two_pipes_update(mtk_crtc, needs_vblank);
++	if (mtk_crtc->write_at_commit) {
++		mtk_crtc_commit_update(mtk_crtc, needs_vblank);
+ 		mutex_unlock(&mtk_crtc->hw_lock);
+ 		return;
+ 	}
+@@ -1004,9 +1015,10 @@ update_config_out:
+  * the new layers, or has loaded them already. This holds however late the interrupt
+  * comes, as it looks at the hardware and not at the time.
+  */
+-static void mtk_crtc_two_pipes_irq(struct mtk_crtc *mtk_crtc)
++static void mtk_crtc_latched_irq(struct mtk_crtc *mtk_crtc)
+ {
+-	struct mtk_ddp_comp *second = mtk_crtc->ddp_comp[mtk_crtc->second_pipe];
++	struct mtk_ddp_comp *second = mtk_crtc->second_pipe ?
++				      mtk_crtc->ddp_comp[mtk_crtc->second_pipe] : NULL;
+ 	struct drm_crtc *crtc = &mtk_crtc->base;
+ 
+ 	drm_crtc_handle_vblank(crtc);
+@@ -1014,7 +1026,7 @@ static void mtk_crtc_two_pipes_irq(struct mtk_crtc *mtk_crtc)
+ 	spin_lock(&mtk_crtc->config_lock);
+ 	if (mtk_crtc->pending_needs_vblank &&
+ 	    ((mtk_ddp_comp_layers_latched(mtk_crtc->ddp_comp[0]) &&
+-	      mtk_ddp_comp_layers_latched(second)) ||
++	      (!second || mtk_ddp_comp_layers_latched(second))) ||
+ 	     ++mtk_crtc->latch_vblanks >= MTK_CRTC_LATCH_VBLANKS)) {
+ 		mtk_crtc_finish_page_flip(mtk_crtc);
+ 		mtk_crtc->pending_needs_vblank = false;
+@@ -1028,8 +1040,8 @@ static void mtk_crtc_ddp_irq(void *data)
+ 	struct mtk_crtc *mtk_crtc = to_mtk_crtc(crtc);
+ 	struct mtk_drm_private *priv = crtc->dev->dev_private;
+ 
+-	if (mtk_crtc->second_pipe) {
+-		mtk_crtc_two_pipes_irq(mtk_crtc);
++	if (mtk_crtc->write_at_commit) {
++		mtk_crtc_latched_irq(mtk_crtc);
+ 		return;
+ 	}
+ 
+@@ -1248,7 +1260,7 @@ static void mtk_crtc_atomic_disable(struct drm_crtc *crtc,
+ 
+ 	drm_crtc_vblank_off(crtc);
+ 
+-	if (mtk_crtc->second_pipe)
++	if (mtk_crtc->write_at_commit)
+ 		mtk_crtc_forget_pending(mtk_crtc);
+ 
+ 	mtk_crtc_ddp_hw_fini(mtk_crtc);
+@@ -1644,5 +1656,9 @@ int mtk_crtc_create(struct drm_device *drm_dev, const unsigned int *path,
+ 		mtk_crtc->ddp_comp_nr++;
+ 	}
+ 
++	mtk_crtc->write_at_commit = mtk_crtc->second_pipe ||
++		(!priv->data->shadow_register && !mtk_crtc_has_cmdq(mtk_crtc) &&
++		 mtk_ddp_comp_layers_double_buffered(mtk_crtc->ddp_comp[0]));
++
+ 	return 0;
+ }
+diff --git a/drivers/gpu/drm/mediatek/mtk_ddp_comp.c b/drivers/gpu/drm/mediatek/mtk_ddp_comp.c
+--- a/drivers/gpu/drm/mediatek/mtk_ddp_comp.c
++++ b/drivers/gpu/drm/mediatek/mtk_ddp_comp.c
+@@ -322,6 +322,7 @@ static const struct mtk_ddp_comp_funcs ddp_ovl = {
+ 	.enable_vblank = mtk_ovl_enable_vblank,
+ 	.disable_vblank = mtk_ovl_disable_vblank,
+ 	.layers_latched = mtk_ovl_layers_latched,
++	.layers_double_buffered = mtk_ovl_layers_double_buffered,
+ 	.supported_rotations = mtk_ovl_supported_rotations,
+ 	.layer_nr = mtk_ovl_layer_nr,
+ 	.layer_check = mtk_ovl_layer_check,
+diff --git a/drivers/gpu/drm/mediatek/mtk_ddp_comp.h b/drivers/gpu/drm/mediatek/mtk_ddp_comp.h
+--- a/drivers/gpu/drm/mediatek/mtk_ddp_comp.h
++++ b/drivers/gpu/drm/mediatek/mtk_ddp_comp.h
+@@ -67,6 +67,7 @@ struct mtk_ddp_comp_funcs {
+ 	void (*enable_vblank)(struct device *dev);
+ 	void (*disable_vblank)(struct device *dev);
+ 	bool (*layers_latched)(struct device *dev);
++	bool (*layers_double_buffered)(struct device *dev);
+ 	unsigned int (*supported_rotations)(struct device *dev);
+ 	unsigned int (*layer_nr)(struct device *dev);
+ 	int (*layer_check)(struct device *dev,
+@@ -314,6 +315,15 @@ static inline bool mtk_ddp_comp_layers_latched(struct mtk_ddp_comp *comp)
+ 	return false;
+ }
+ 
++/* Whether the component loads the layers written in a frame at the start of the next one */
++static inline bool mtk_ddp_comp_layers_double_buffered(struct mtk_ddp_comp *comp)
++{
++	if (comp->funcs && comp->funcs->layers_double_buffered)
++		return comp->funcs->layers_double_buffered(comp->dev);
++
++	return false;
++}
++
+ static inline bool mtk_ddp_comp_is_afbc_supported(struct mtk_ddp_comp *comp)
+ {
+ 	if (comp->funcs && comp->funcs->is_afbc_supported)
+diff --git a/drivers/gpu/drm/mediatek/mtk_disp_drv.h b/drivers/gpu/drm/mediatek/mtk_disp_drv.h
+--- a/drivers/gpu/drm/mediatek/mtk_disp_drv.h
++++ b/drivers/gpu/drm/mediatek/mtk_disp_drv.h
+@@ -113,6 +113,7 @@ void mtk_ovl_unregister_vblank_cb(struct device *dev);
+ void mtk_ovl_enable_vblank(struct device *dev);
+ void mtk_ovl_disable_vblank(struct device *dev);
+ bool mtk_ovl_layers_latched(struct device *dev);
++bool mtk_ovl_layers_double_buffered(struct device *dev);
+ u32 mtk_ovl_get_blend_modes(struct device *dev);
+ const u32 *mtk_ovl_get_formats(struct device *dev);
+ size_t mtk_ovl_get_num_formats(struct device *dev);
+diff --git a/drivers/gpu/drm/mediatek/mtk_disp_ovl.c b/drivers/gpu/drm/mediatek/mtk_disp_ovl.c
+--- a/drivers/gpu/drm/mediatek/mtk_disp_ovl.c
++++ b/drivers/gpu/drm/mediatek/mtk_disp_ovl.c
+@@ -303,6 +303,13 @@ bool mtk_ovl_layers_latched(struct device *dev)
+ 	return same;
+ }
+ 
++bool mtk_ovl_layers_double_buffered(struct device *dev)
++{
++	struct mtk_disp_ovl *ovl = dev_get_drvdata(dev);
++
++	return ovl->data->double_buffered;
++}
++
+ u32 mtk_ovl_get_blend_modes(struct device *dev)
+ {
+ 	struct mtk_disp_ovl *ovl = dev_get_drvdata(dev);

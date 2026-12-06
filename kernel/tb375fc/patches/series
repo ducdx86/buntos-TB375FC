@@ -349,6 +349,7 @@
 0261-soc-mediatek-add-the-DisplayPort-path-of-MT6897.patch
 0262-drm-mediatek-add-the-DisplayPort-path-of-MT6897.patch
 0263-drm-mediatek-mtk_dp-add-MT6897-behind-a-USB-C-port.patch
+0264-drm-mediatek-write-the-layers-of-one-pipe-at-commit-time-too.patch
 0900-tb375fc-adapt-the-queue-to-Linux-7.3.patch
 0901-tb375fc-put-the-SoC-Wi-Fi-DMA-hook-and-RX-interrupts-back-on-Linux-7.3.patch
 0902-tb375fc-filter-the-noisy-pen-pressure-of-the-NT36532.patch
