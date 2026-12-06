@@ -13,7 +13,7 @@ version=$(sed -n 's/^version=//p' "$repo/kernel/tb375fc/build.sh")
 b="${BUNTOS_BUILD_DIR:-$HOME/buntos-build}/tb375fc"
 tree="$b/linux-$version-tb375fc" kout="$b/out"
 krel=$(cat "$kout/include/config/kernel.release")
-pkgver="$version-1~tb375fc+g$(git -C "$repo" rev-parse --short=12 HEAD)"
+pkgver="$version-$(git -C "$repo" rev-list --count HEAD)~tb375fc+g$(git -C "$repo" rev-parse --short=12 HEAD)"
 export KBUILD_BUILD_USER=tb375fc KBUILD_BUILD_HOST=debian DEBFULLNAME="TB375FC builder" DEBEMAIL=builder@localhost
 export KDEB_PKGVERSION="$pkgver" KDEB_SOURCENAME=linux-tb375fc KDEB_CHANGELOG_DIST=trixie
 # Uncompressed Image as /boot/vmlinuz-<release>, like Debian's arm64 kernels. No -dbg package.

@@ -343,6 +343,7 @@
 0251-iommu-mediatek-let-the-MT6897-camera-masters-attach-without-their-larb.patch
 0252-dt-bindings-media-mediatek-add-the-MT6897-camsv-raw-capture-engine.patch
 0253-media-mediatek-add-a-driver-for-the-MT6897-camsv.patch
+0258-usb-typec-mux-add-the-MediaTek-USB-DP-selector.patch
 0900-tb375fc-adapt-the-queue-to-Linux-7.3.patch
 0901-tb375fc-put-the-SoC-Wi-Fi-DMA-hook-and-RX-interrupts-back-on-Linux-7.3.patch
 0902-tb375fc-filter-the-noisy-pen-pressure-of-the-NT36532.patch

@@ -217,6 +217,78 @@
 	status = "okay";
 };
 
+// 9.3 D DRP와 호스트(2026-12-06 기기 확인). 상대에 따라 받는 쪽과 주는 쪽, 장치와 호스트를 TCPM이 정한다. 둘 다 될 수
+// 있는 상대(맥, 노트북)에게는 받는 쪽을 먼저 해 본다(Try.SNK). 주는 쪽은 5 V 1.5 A이고, 첫 PDO의 dual-role과 data-swap
+// 비트로 상대에게 역할을 바꿀 수 있다고 알린다. 역할은 아래 그래프로 ssusb의 역할 스위치에 간다. &usb_vbus_output은 꺼 둔다:
+// 부스트와 FET는 TCPM이 TCPC의 vbus-supply로 켠다
+&mt6375_tcpc {
+	connector {
+		data-role = "dual";
+		power-role = "dual";
+		try-power-role = "sink";
+		sink-pdos = <PDO_FIXED(5000, 3000, PDO_FIXED_USB_COMM | PDO_FIXED_DUAL_ROLE | PDO_FIXED_DATA_SWAP)
+			     PDO_FIXED(9000, 2000, 0)>;
+		source-pdos = <PDO_FIXED(5000, 1500, PDO_FIXED_USB_COMM | PDO_FIXED_DUAL_ROLE | PDO_FIXED_DATA_SWAP)>;
+
+		ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			port@0 {
+				reg = <0>;
+
+				typec_hs: endpoint {
+					remote-endpoint = <&usb_role_sw>;
+				};
+			};
+
+			// SuperSpeed 선은 SoC의 USB/DP 선택기를 거친다. TCPM이 꽂은 방향을 여기로 알린다
+			port@1 {
+				reg = <1>;
+
+				typec_ss: endpoint {
+					remote-endpoint = <&usb_dp_sel>;
+				};
+			};
+		};
+	};
+};
+
+&ssusb {
+	dr_mode = "otg";
+	// USB 3(2026-12-06 기기 확인): 리드라이버(PS5170) 없이 SoC의 USB/DP 선택기가 선을 고른다
+	maximum-speed = "super-speed";
+	usb-role-switch;
+	// 빼면 TCPM의 역할 없음(아무것도 꽂지 않음)이 이 드라이버에는 호스트가 된다
+	role-switch-default-mode = "peripheral";
+
+	port {
+		usb_role_sw: endpoint {
+			remote-endpoint = <&typec_hs>;
+		};
+	};
+};
+
+&xhci0 {
+	status = "okay";
+};
+
+// SoC 안의 USB/DP 선택기(GPIO 블록 안 0x10005600, 패치 0258). 순정 트리의 usb-dp-selector이고 판 2다. USB 경로(0x13)와
+// 뒤집은 플러그(18번 비트)를 쓴다. 이것을 USB 쪽으로 돌리지 않으면 SuperSpeed가 붙지 않고 늘 high-speed로 내려간다
+&{/soc} {
+	usb-dp-selector@10005600 {
+		compatible = "mediatek,mt6897-usb-dp-selector";
+		reg = <0 0x10005600 0 0x4>;
+		orientation-switch;
+
+		port {
+			usb_dp_sel: endpoint {
+				remote-endpoint = <&typec_ss>;
+			};
+		};
+	};
+};
+
 // 8절 3단계, 9.3 C: TCPC의 VBUS 레귤레이터가 이 입력 FET 스위치를 입력으로 잡는다. 켜지 않는다.
 &charge_pump_65 {
 	status = "okay";
