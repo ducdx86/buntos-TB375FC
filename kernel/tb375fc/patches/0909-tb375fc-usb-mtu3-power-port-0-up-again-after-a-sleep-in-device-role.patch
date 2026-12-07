@@ -1,0 +1,35 @@
+From: buntOS contributors
+Subject: [PATCH] tb375fc: usb: mtu3: power port 0 up again after a sleep in device role
+
+With the port in dual-role (OTG) mode and the device role, a system suspend
+powers down every port in ssusb_host_suspend(), port 0 too, and the resume
+powers it up only through the bound gadget. The board unbinds its USB gadget
+for the sleep (system-sleep hook buntos-usb-gadget: a connected gadget keeps
+the IP awake), so after the resume the gadget was bound to a powered-down
+port: the UDC stayed "not attached" and the computer never saw the serial
+port or the network again until a reboot (TB375FC, 2026-12-07).
+
+Power port 0 up on resume in the OTG mode as well, as mtu3_dev_power_on()
+does for a bound gadget.
+
+---
+diff --git a/drivers/usb/mtu3/mtu3_plat.c b/drivers/usb/mtu3/mtu3_plat.c
+index fa9e90d7e..5783ad987 100644
+--- a/drivers/usb/mtu3/mtu3_plat.c
++++ b/drivers/usb/mtu3/mtu3_plat.c
+@@ -530,7 +530,14 @@ static int resume_ip_and_ports(struct ssusb_mtk *ssusb, pm_message_t msg)
+ 		ssusb_host_resume(ssusb, false);
+ 		break;
+ 	case USB_DR_MODE_OTG:
+-		ssusb_host_resume(ssusb, !ssusb->is_host);
++		/*
++		 * ssusb_host_suspend() powers down every port, port 0 too. The
++		 * device side powers port 0 up again only for a bound gadget, and
++		 * a gadget bound after the resume (the board unbinds it for the
++		 * sleep) found the port off: the host never saw the device again.
++		 * Power port 0 up here as well, as mtu3_dev_power_on() would.
++		 */
++		ssusb_host_resume(ssusb, false);
+ 		if (!ssusb->is_host)
+ 			ssusb_gadget_resume(ssusb, msg);
+ 

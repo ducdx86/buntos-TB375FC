@@ -36,6 +36,9 @@ KillMode=process
 IgnoreSIGPIPE=no
 # bash는 SIGTERM을 무시한다
 KillSignal=SIGHUP
+# A bash stuck writing to a port that the computer no longer reads ignores the hangup too
+# (power-off stood still on 2026-12-07): do not wait the default 90 s for it
+TimeoutStopSec=5s
 
 [Install]
 WantedBy=sysinit.target emergency.target

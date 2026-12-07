@@ -9,40 +9,45 @@ bit 18 (flip) and bit 19 (DP). With only the flip bit the TB375FC enumerates
 a USB 3 stick at 5 Gbit/s through a hub, so the USB path value is not needed.
 
 ---
---- a/drivers/usb/typec/mux/mtk-usb-dp-selector.c	2026-12-06 10:34:18.826096593 +0000
-+++ b/drivers/usb/typec/mux/mtk-usb-dp-selector.c	2026-12-06 10:35:18.904001373 +0000
-@@ -6,13 +6,15 @@
+diff --git a/drivers/usb/typec/mux/mtk-usb-dp-selector.c b/drivers/usb/typec/mux/mtk-usb-dp-selector.c
+index c7dcd98..6c6be6d 100644
+--- a/drivers/usb/typec/mux/mtk-usb-dp-selector.c
++++ b/drivers/usb/typec/mux/mtk-usb-dp-selector.c
+@@ -6,14 +6,17 @@
   * (Lenovo TB375FC) at 0x10005600, inside the GPIO block, with no redriver
   * between it and the connector.
   *
 - * As an orientation switch it puts the lanes on the USB 3 PHY and sets the
-- * flip bit for a reversed plug, so the controller can train SuperSpeed.
+- * flip bit for a reversed plug, so the controller can train SuperSpeed. As a
+- * mode switch it gives all four lanes to DisplayPort for pin assignments C and
+- * E, and two of them for D, where USB 3 keeps the other two.
 + * As an orientation switch it sets the flip bit for a reversed plug, so the
-+ * controller can train SuperSpeed either way round.
++ * controller can train SuperSpeed either way round. As a mode switch it gives
++ * all four lanes to DisplayPort for pin assignments C and E, and two of them
++ * for D, where USB 3 keeps the other two.
   *
 - * No documentation is public. The values are those the vendor kernel writes on
 - * the same device (register version 2): 0x13 for the USB path, bit 18 for a
-- * reversed plug (bit 11 on version 1). Bit 19 belongs to DisplayPort and is
-- * left alone here.
+- * reversed plug (bit 11 on version 1), bit 19 for four DisplayPort lanes.
 + * No documentation is public. Like the vendor driver (register version 2) it
-+ * only touches bit 18 for a reversed plug (bit 11 on version 1). Bit 19
-+ * belongs to DisplayPort and is left alone here. The low bits read 0 after
-+ * reset; writing 0x13 there (an earlier guess at a USB path) turns off the
-+ * SSUSB IPPC block on the TB375FC, so the controller can no longer become a
-+ * host, and SuperSpeed trains without it.
++ * only touches bit 18 for a reversed plug (bit 11 on version 1) and bit 19 for
++ * four DisplayPort lanes. The low bits read 0 after reset; writing 0x13 there
++ * (an earlier guess at a USB path) turns off the SSUSB IPPC block on the
++ * TB375FC, so the controller can no longer become a host, and SuperSpeed
++ * trains without it.
   */
  #include <linux/bits.h>
  #include <linux/io.h>
-@@ -22,8 +24,6 @@
- #include <linux/platform_device.h>
+@@ -24,8 +27,6 @@
+ #include <linux/usb/typec_dp.h>
  #include <linux/usb/typec_mux.h>
  
 -#define UDS_USB_PATH	0x13
 -#define UDS_USB_MASK	GENMASK(4, 0)
  #define UDS_FLIP	BIT(18)
+ #define UDS_DP_4LANE	BIT(19)
  
- struct usb_dp_selector {
-@@ -41,7 +41,6 @@
+@@ -45,7 +46,6 @@ static int usb_dp_selector_switch_set(struct typec_switch_dev *sw,
  
  	mutex_lock(&uds->lock);
  	val = readl(uds->reg);

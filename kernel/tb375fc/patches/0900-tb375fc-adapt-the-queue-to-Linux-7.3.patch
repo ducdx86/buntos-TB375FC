@@ -10,7 +10,7 @@ Fixes needed after forward-porting the queue from 7.2.12 to 7.3.7:
   MT_WFDMA0_GLO_CFG_EXT0_CSR_TX_DMASHDL_EN (same bit).
 ---
 diff --git a/drivers/net/wireless/mediatek/mt76/mt7921/soc.c b/drivers/net/wireless/mediatek/mt76/mt7921/soc.c
-index cea82d6f5..ba4c4ac07 100644
+index cea82d6..ba4c4ac 100644
 --- a/drivers/net/wireless/mediatek/mt76/mt7921/soc.c
 +++ b/drivers/net/wireless/mediatek/mt76/mt7921/soc.c
 @@ -712,7 +712,7 @@ void mt7921_soc_dmashdl_init(struct mt792x_dev *dev)
@@ -23,7 +23,7 @@ index cea82d6f5..ba4c4ac07 100644
  
  #define PREFETCH(base, depth)	((base) << 16 | (depth))
 diff --git a/drivers/pmdomain/mediatek/mtk-pm-domains.h b/drivers/pmdomain/mediatek/mtk-pm-domains.h
-index b52494bce..e5ef8a5ca 100644
+index b52494b..e5ef8a5 100644
 --- a/drivers/pmdomain/mediatek/mtk-pm-domains.h
 +++ b/drivers/pmdomain/mediatek/mtk-pm-domains.h
 @@ -17,7 +17,7 @@
@@ -44,10 +44,10 @@ index b52494bce..e5ef8a5ca 100644
  };
  
 diff --git a/drivers/soc/mediatek/mt6897-mmsys.h b/drivers/soc/mediatek/mt6897-mmsys.h
-index b22e2a90b..0cde53c14 100644
+index 9822efd..2b2f615 100644
 --- a/drivers/soc/mediatek/mt6897-mmsys.h
 +++ b/drivers/soc/mediatek/mt6897-mmsys.h
-@@ -72,107 +72,107 @@
+@@ -85,34 +85,34 @@
   * own lines and to set up the low power requests.
   */
  static const struct mtk_mmsys_routes mt6897_dispsys0_routing_table[] = {
@@ -97,6 +97,32 @@ index b22e2a90b..0cde53c14 100644
 +	MMSYS_ROUTE(DSC, 0, DSI, 0, MT6897_DSI_SEL_CONFIG_0_MSB, GENMASK(31, 0), 0),
 +	MMSYS_ROUTE(DSC, 0, DSI, 0, MT6897_DSI_SEL_CONFIG_0_LSB, GENMASK(31, 0),
  		    MT6897_DPHY_LANES_IN_ORDER),
+ 	/*
+ 	 * The DisplayPort path comes in on relay 2 and goes around the picture
+@@ -121,100 +121,100 @@ static const struct mtk_mmsys_routes mt6897_dispsys0_routing_table[] = {
+ 	 * is the main path's: clearing it when the DisplayPort path goes would
+ 	 * stop the panel's updates.
+ 	 */
+-	MMSYS_ROUTE(OVL_2L2, DP_INTF0, MT6897_PQ_IN_CROSSBAR2_MOUT_EN,
++	MMSYS_ROUTE(OVL_2L, 2, DP_INTF, 0, MT6897_PQ_IN_CROSSBAR2_MOUT_EN,
+ 		    MT6897_DLI_RELAY2_TO_PQ_OUT_CROSSBAR4,
+ 		    MT6897_DLI_RELAY2_TO_PQ_OUT_CROSSBAR4),
+-	MMSYS_ROUTE(OVL_2L2, DP_INTF0, MT6897_PQ_OUT_CROSSBAR4_MOUT_EN,
++	MMSYS_ROUTE(OVL_2L, 2, DP_INTF, 0, MT6897_PQ_OUT_CROSSBAR4_MOUT_EN,
+ 		    MT6897_PQ_IN_CROSSBAR3_TO_PANEL_COMP_OUT_CROSSBAR2,
+ 		    MT6897_PQ_IN_CROSSBAR3_TO_PANEL_COMP_OUT_CROSSBAR2),
+-	MMSYS_ROUTE(OVL_2L2, DP_INTF0, MT6897_PANEL_COMP_OUT_CROSSBAR2_MOUT_EN,
++	MMSYS_ROUTE(OVL_2L, 2, DP_INTF, 0, MT6897_PANEL_COMP_OUT_CROSSBAR2_MOUT_EN,
+ 		    MT6897_PQ_OUT_CROSSBAR2_TO_COMP_OUT_CROSSBAR4,
+ 		    MT6897_PQ_OUT_CROSSBAR2_TO_COMP_OUT_CROSSBAR4),
+-	MMSYS_ROUTE(OVL_2L2, DP_INTF0, MT6897_COMP_OUT_CROSSBAR4_MOUT_EN,
++	MMSYS_ROUTE(OVL_2L, 2, DP_INTF, 0, MT6897_COMP_OUT_CROSSBAR4_MOUT_EN,
+ 		    MT6897_PANEL_COMP_OUT_CROSSBAR4_TO_MERGE_OUT_CROSSBAR1,
+ 		    MT6897_PANEL_COMP_OUT_CROSSBAR4_TO_MERGE_OUT_CROSSBAR1),
+-	MMSYS_ROUTE(OVL_2L2, DP_INTF0, MT6897_MERGE_OUT_CROSSBAR1_MOUT_EN,
++	MMSYS_ROUTE(OVL_2L, 2, DP_INTF, 0, MT6897_MERGE_OUT_CROSSBAR1_MOUT_EN,
+ 		    MT6897_COMP_OUT_CROSSBAR1_TO_DP_INTF0,
+ 		    MT6897_COMP_OUT_CROSSBAR1_TO_DP_INTF0),
  };
  
  static const struct mtk_mmsys_routes mt6897_dispsys1_routing_table[] = {
@@ -153,7 +179,8 @@ index b22e2a90b..0cde53c14 100644
  		    MT6897_OVLSYS_MISC_SODI, MT6897_OVLSYS0_MISC_SODI_VAL),
 -	MMSYS_ROUTE(OVL_2L0, DSC0, MT6897_OVLSYS_OVL_CON,
 +	MMSYS_ROUTE(OVL_2L, 0, DSC, 0, MT6897_OVLSYS_OVL_CON,
- 		    MT6897_OVL_CON_CROSSBARS, MT6897_OVL0_2L_TO_BLEND_CROSSBAR0),
+ 		    MT6897_OVL_CON_CROSSBARS & ~MT6897_OVL2_2L_TO_BLEND_CROSSBAR2,
+ 		    MT6897_OVL0_2L_TO_BLEND_CROSSBAR0),
 -	MMSYS_ROUTE(OVL_2L0, DSC0, MT6897_OVL_BG_CROSSBAR0_MOUT_EN, GENMASK(31, 0), 0),
 -	MMSYS_ROUTE(OVL_2L0, DSC0, MT6897_OVL_BG_CROSSBAR1_MOUT_EN, GENMASK(31, 0), 0),
 -	MMSYS_ROUTE(OVL_2L0, DSC0, MT6897_OVL_BG_CROSSBAR2_MOUT_EN, GENMASK(31, 0), 0),
@@ -172,10 +199,18 @@ index b22e2a90b..0cde53c14 100644
  		    GENMASK(31, 0), 0),
 -	MMSYS_ROUTE(OVL_2L0, DSC0, MT6897_OVL_BLEND_CROSSBAR2_MOUT_EN,
 +	MMSYS_ROUTE(OVL_2L, 0, DSC, 0, MT6897_OVL_BLEND_CROSSBAR2_MOUT_EN,
- 		    GENMASK(31, 0), 0),
+ 		    GENMASK(31, 0) & ~MT6897_OVL2_2L_TO_DLO_RELAY5, 0),
 -	MMSYS_ROUTE(OVL_2L0, DSC0, MT6897_OVL_BLEND_CROSSBAR3_MOUT_EN,
 +	MMSYS_ROUTE(OVL_2L, 0, DSC, 0, MT6897_OVL_BLEND_CROSSBAR3_MOUT_EN,
  		    GENMASK(31, 0), 0),
+ 	/* The DisplayPort path leaves on relay 5, with only its own bits */
+-	MMSYS_ROUTE(OVL_2L2, DP_INTF0, MT6897_OVLSYS_OVL_CON,
++	MMSYS_ROUTE(OVL_2L, 2, DP_INTF, 0, MT6897_OVLSYS_OVL_CON,
+ 		    MT6897_OVL2_2L_TO_BLEND_CROSSBAR2 | MT6897_OVL2_2L_TO_BG_CROSSBAR2,
+ 		    MT6897_OVL2_2L_TO_BLEND_CROSSBAR2),
+-	MMSYS_ROUTE(OVL_2L2, DP_INTF0, MT6897_OVL_BLEND_CROSSBAR2_MOUT_EN,
++	MMSYS_ROUTE(OVL_2L, 2, DP_INTF, 0, MT6897_OVL_BLEND_CROSSBAR2_MOUT_EN,
+ 		    MT6897_OVL2_2L_TO_DLO_RELAY5, MT6897_OVL2_2L_TO_DLO_RELAY5),
  };
  
  static const struct mtk_mmsys_routes mt6897_ovlsys1_routing_table[] = {
