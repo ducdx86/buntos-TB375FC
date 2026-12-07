@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: 2026 buntOS contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The system-wide idle state stays off unless /etc/buntos/deep-sleep exists (see
+# /usr/libexec/buntos/deep-sleep).
+
+[Unit]
+Description=Choose whether suspend to idle may use the system-wide sleep state
+DefaultDependencies=no
+After=systemd-modules-load.service
+Before=sysinit.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/buntos/deep-sleep boot
+
+[Install]
+WantedBy=sysinit.target

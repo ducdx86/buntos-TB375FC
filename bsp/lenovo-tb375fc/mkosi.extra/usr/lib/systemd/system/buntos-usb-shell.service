@@ -16,6 +16,10 @@ IgnoreOnIsolate=yes
 Requires=buntos-usb-gadget.service
 After=buntos-usb-gadget.service
 StartLimitIntervalSec=0
+# DefaultDependencies=no leaves the shell running into systemd-shutdown, whose SIGTERM bash
+# ignores: a restart then waited 90 s for SIGKILL (2026-12-06). Stop it with the system.
+Conflicts=shutdown.target
+Before=shutdown.target
 
 [Service]
 Environment=TERM=vt220 HOME=/root

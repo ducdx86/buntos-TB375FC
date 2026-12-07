@@ -1,0 +1,27 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 buntOS contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Turns the system-wide idle state "s2idle" (stock PSCI param 0x020180ff) on or off for
+# every CPU. Suspend to idle uses the deepest enabled state, so with it on the firmware
+# can put the whole SoC to sleep instead of only the CPUs.
+#   deep-sleep boot      on if /etc/buntos/deep-sleep exists, otherwise off
+#   deep-sleep on|off    for this boot only
+#   deep-sleep status
+set -u
+want=${1:-status}
+if [ "$want" = boot ]; then
+	if [ -e /etc/buntos/deep-sleep ]; then want=on; else want=off; fi
+fi
+found=0
+for s in /sys/devices/system/cpu/cpu[0-9]*/cpuidle/state*; do
+	[ "$(cat "$s/name" 2>/dev/null)" = s2idle ] || continue
+	found=1
+	case "$want" in
+	on) echo 0 >"$s/disable" ;;
+	off) echo 1 >"$s/disable" ;;
+	*) echo "$s disable=$(cat "$s/disable") usage=$(cat "$s/usage") s2idle_usage=$(cat "$s/s2idle/usage" 2>/dev/null) s2idle_time=$(cat "$s/s2idle/time" 2>/dev/null)" ;;
+	esac
+done
+[ "$found" = 1 ] || { echo "deep-sleep: no s2idle idle state in this kernel" >&2; exit 0; }
+[ "$want" = status ] || echo "deep-sleep: $want"

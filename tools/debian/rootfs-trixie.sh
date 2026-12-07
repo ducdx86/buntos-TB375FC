@@ -51,6 +51,10 @@ pkgs=(
   python3 i2c-tools gpiod evtest busybox-static openssh-server usbutils pciutils
   # apps (eog: the sandboxed loaders of Loupe fail here)
   firefox-esr eog xournalpp
+  # Vietnamese typing (Telex) through IBus, also from the on-screen keyboard
+  ibus ibus-unikey
+  # names the GPU in Settings > About (udev rule 71-tb375fc-gpu-name)
+  switcheroo-control
   # hardware video: Firefox reaches the VA-API driver of the decoder through the system libavcodec
   libavcodec61 vainfo
   # power: balanced / power-saver in the GNOME menu

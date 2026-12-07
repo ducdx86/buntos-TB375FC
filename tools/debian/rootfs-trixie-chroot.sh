@@ -72,7 +72,10 @@ experimental-features=['scale-monitor-framebuffer']
 [org/gnome/desktop/input-sources]
 sources=[('xkb', 'us')]
 EOF
+sed "s/sources=\[('xkb', 'us')\]/sources=[('xkb', 'us'), ('ibus', 'Unikey')]/" /etc/dconf/db/local.d/10-tb375fc > /etc/dconf/db/local.d/10-tb375fc.new
+# the login screen keeps the plain US layout
 cp /etc/dconf/db/local.d/10-tb375fc /etc/dconf/db/gdm.d/10-tb375fc
+mv /etc/dconf/db/local.d/10-tb375fc.new /etc/dconf/db/local.d/10-tb375fc
 dconf update
 
 # Bluetooth: a tablet, which plays to headphones and speakers but is not itself a Bluetooth speaker
@@ -99,6 +102,8 @@ cat > /etc/firefox-esr/tb375fc-video.js <<'EOF2'
 // Hardware video decode through VA-API (the MT6897 decoder is not on Firefox's list)
 pref("media.ffmpeg.vaapi.enabled", true);
 pref("media.hardware-video-decoding.force-enabled", true);
+// The decoder has no AV1: without this YouTube picks AV1 and decodes it on the CPU
+pref("media.av1.enabled", false);
 EOF2
 
 # Mesa from /opt/mesa-tb375fc wins over Debian's (ld.so.conf.d/00-mesa-tb375fc.conf).

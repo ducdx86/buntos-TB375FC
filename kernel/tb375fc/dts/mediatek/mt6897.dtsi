@@ -92,7 +92,7 @@
 			performance-domains = <&performance 0>;
 			capacity-dmips-mhz = <338>;
 			#cooling-cells = <2>;
-			cpu-idle-states = <&cpu_off_l &cluster_off_l>;
+			cpu-idle-states = <&cpu_off_l &cluster_off_l &s2idle_sys>;
 		};
 
 		cpu1: cpu@100 {
@@ -103,7 +103,7 @@
 			performance-domains = <&performance 0>;
 			capacity-dmips-mhz = <338>;
 			#cooling-cells = <2>;
-			cpu-idle-states = <&cpu_off_l &cluster_off_l>;
+			cpu-idle-states = <&cpu_off_l &cluster_off_l &s2idle_sys>;
 		};
 
 		cpu2: cpu@200 {
@@ -114,7 +114,7 @@
 			performance-domains = <&performance 0>;
 			capacity-dmips-mhz = <338>;
 			#cooling-cells = <2>;
-			cpu-idle-states = <&cpu_off_l &cluster_off_l>;
+			cpu-idle-states = <&cpu_off_l &cluster_off_l &s2idle_sys>;
 		};
 
 		cpu3: cpu@300 {
@@ -125,7 +125,7 @@
 			performance-domains = <&performance 0>;
 			capacity-dmips-mhz = <338>;
 			#cooling-cells = <2>;
-			cpu-idle-states = <&cpu_off_l &cluster_off_l>;
+			cpu-idle-states = <&cpu_off_l &cluster_off_l &s2idle_sys>;
 		};
 
 		cpu4: cpu@400 {
@@ -136,7 +136,7 @@
 			performance-domains = <&performance 1>;
 			capacity-dmips-mhz = <1080>;
 			#cooling-cells = <2>;
-			cpu-idle-states = <&cpu_off_m &cluster_off_m>;
+			cpu-idle-states = <&cpu_off_m &cluster_off_m &s2idle_sys>;
 		};
 
 		cpu5: cpu@500 {
@@ -147,7 +147,7 @@
 			performance-domains = <&performance 1>;
 			capacity-dmips-mhz = <1080>;
 			#cooling-cells = <2>;
-			cpu-idle-states = <&cpu_off_m &cluster_off_m>;
+			cpu-idle-states = <&cpu_off_m &cluster_off_m &s2idle_sys>;
 		};
 
 		cpu6: cpu@600 {
@@ -158,7 +158,7 @@
 			performance-domains = <&performance 1>;
 			capacity-dmips-mhz = <1080>;
 			#cooling-cells = <2>;
-			cpu-idle-states = <&cpu_off_m &cluster_off_m>;
+			cpu-idle-states = <&cpu_off_m &cluster_off_m &s2idle_sys>;
 		};
 
 		cpu7: cpu@700 {
@@ -169,7 +169,7 @@
 			performance-domains = <&performance 2>;
 			capacity-dmips-mhz = <1024>;
 			#cooling-cells = <2>;
-			cpu-idle-states = <&cpu_off_b &cluster_off_b>;
+			cpu-idle-states = <&cpu_off_b &cluster_off_b &s2idle_sys>;
 		};
 
 		/* One DynamIQ cluster; the three DVFS domains are performance-domains */
@@ -269,6 +269,23 @@
 				entry-latency-us = <46>;
 				exit-latency-us = <150>;
 				min-residency-us = <2460>;
+			};
+
+			/*
+			 * The system-wide sleep state of the stock tree, for suspend
+			 * to idle only (the governor never picks a residency this
+			 * long). The firmware enters it when every CPU asks for it.
+			 * Disabled at boot by buntos-deep-sleep.service unless
+			 * /etc/buntos/deep-sleep exists, until it is proven on the
+			 * device.
+			 */
+			s2idle_sys: s2idle {
+				compatible = "arm,idle-state";
+				arm,psci-suspend-param = <0x020180ff>;
+				local-timer-stop;
+				entry-latency-us = <10000>;
+				exit-latency-us = <10000>;
+				min-residency-us = <4294967295>;
 			};
 		};
 	};

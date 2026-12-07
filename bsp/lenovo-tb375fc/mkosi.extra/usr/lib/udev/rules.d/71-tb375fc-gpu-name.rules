@@ -1,0 +1,4 @@
+# SPDX-FileCopyrightText: 2026 buntOS contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+# switcheroo-control names the GPU for Settings > About (it shows "Unknown" otherwise)
+SUBSYSTEM=="drm", KERNEL=="card*", DRIVERS=="panthor", ENV{SWITCHEROO_CONTROL_VENDOR_NAME}="Arm", ENV{SWITCHEROO_CONTROL_PRODUCT_NAME}="Mali-G615 MC6"
