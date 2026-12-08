@@ -1,0 +1,20 @@
+#!/bin/sh
+# A power off that leaves connsys running (or a power key held) leaves Wi-Fi
+# scanning but unable to send in the next boot: unbind so the remove path
+# powers the radios and connsys off. Tested 08/12/2026, 6/6 boots good.
+# Power the Wi-Fi and Bluetooth chip off before a restart: the bootloader does not
+# reset connsys, and a chip left running does not start again in the next boot.
+# Unbinding the drivers runs their full remove path (radio off, then connsys off).
+log() { echo "buntos-radio-off: $*" >/dev/kmsg; echo "$(date "+%F %T") $*" >>/var/log/buntos-radio-off.log; sync; }
+for drv in mt7921soc btmtkbeif; do
+	d=/sys/bus/platform/drivers/$drv
+	[ -d "$d" ] || { log "$drv: not loaded"; continue; }
+	for dev in "$d"/*.*; do
+		[ -e "$dev" ] || continue
+		name=$(basename "$dev")
+		log "$drv: unbinding $name"
+		echo "$name" >"$d/unbind"
+		log "$drv: $name unbound"
+	done
+done
+log "done"
