@@ -6,6 +6,9 @@
 # 실패한다. 잠든 동안 가젯을 컨트롤러에서 뗀다. 컴퓨터에서는 장치가 사라졌다가 깨어나면 돌아온다.
 udc_file=/sys/kernel/config/usb_gadget/buntos/UDC
 saved=/run/buntos-usb-gadget-udc
+# charge-sleep sets this while it suspends again and again on its 10 s alarm; it binds the
+# gadget again itself when the job ends
+hold=/run/buntos-usb-gadget-hold
 
 case "$1" in
 pre)
@@ -16,7 +19,7 @@ pre)
 	fi
 	;;
 post)
-	if [ -f "$saved" ]; then
+	if [ -f "$saved" ] && [ ! -f "$hold" ]; then
 		cat "$saved" >"$udc_file"
 		rm -f "$saved"
 	fi

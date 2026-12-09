@@ -66,6 +66,12 @@ LOG_DIR = "/var/log/buntos-charge"
 LOG = LOG_DIR + "/sleep.log"
 LOG_MAX = 4 << 20
 TEST = "/run/buntos/charge-sleep-test"
+# While the job runs, the USB gadget hook (system-sleep/buntos-usb-gadget) keeps the gadget
+# off its controller across the short alarm wakes; the job puts it back once at the end.
+# Binding it every 10 seconds made the computer at the other end give the device up.
+GADGET_HOLD = "/run/buntos-usb-gadget-hold"
+GADGET_SAVED = "/run/buntos-usb-gadget-udc"
+GADGET_UDC = "/sys/kernel/config/usb_gadget/buntos/UDC"
 
 # Stock looks every 10 seconds. The driver gets some slack on top for the resume
 INTERVAL_S = 10
@@ -500,6 +506,21 @@ def watch(keys):
             guard()
 
 
+def gadget_back():
+    """Ends the hold of the USB gadget and binds it again if the hook took it off"""
+    try:
+        os.unlink(GADGET_HOLD)
+    except OSError:
+        pass
+    udc = read(GADGET_SAVED).strip()
+    if udc:
+        write(GADGET_UDC, udc)
+        try:
+            os.unlink(GADGET_SAVED)
+        except OSError:
+            pass
+
+
 def main():
     if sys.argv[1:] == ["mark"]:
         return mark()
@@ -518,13 +539,16 @@ def main():
                 return 1 if why == "suspend failed" else 0
             finally:
                 release_wakeups()
+                gadget_back()
         why = "error"
         try:
+            write(GADGET_HOLD, "1")
             why = watch(keys)
             if why == "key":
                 why += " (" + let_go(fds) + ")"
         finally:
             disarm()
+            gadget_back()
             log(f"end: {why}, " + state())
         return 0
     finally:
