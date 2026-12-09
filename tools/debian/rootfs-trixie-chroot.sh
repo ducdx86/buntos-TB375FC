@@ -34,7 +34,7 @@ systemctl disable ssh.service ssh.socket 2>/dev/null || true
 # Board services (from buntOS): drivers load in order through these, not by udev.
 for u in buntos-usb-gadget buntos-usb-shell buntos-usb-sshd buntos-slot-keep buntos-kedump-clear \
   buntos-display buntos-gpu buntos-wifi buntos-bluetooth buntos-sound buntos-video buntos-charge \
-  buntos-sleep-keys; do
+  buntos-sleep-keys buntos-radio-off; do
   systemctl enable "$u.service"
 done
 
