@@ -1,0 +1,59 @@
+From: buntOS contributors
+Subject: [PATCH] drm/mediatek: mtk_dp: train before telling DRM of a plug
+
+The thread of a cable change told DRM of the plug first and trained the
+link after it. DRM then reads the EDID over the same AUX channel while
+the training writes its patterns and reads the lane status there, and
+it checks the modes against train_info, which still held the lanes and
+the rate of the last link or of the start.
+
+Behind a dock on a USB-C port, in pin assignment D (two lanes, the sink
+says two), the training fell back to one lane at HBR every time, with
+either orientation of the plug. DRM still offered 2560x1440 at 60 Hz,
+which one lane at HBR cannot carry, and the monitor stayed black.
+Training before the event, the same dock trains two lanes at HBR3 at the
+first try, and the modes are checked against that link.
+
+Tell DRM of a plug only after the training. An unplug is told at once as
+before.
+
+---
+diff --git a/drivers/gpu/drm/mediatek/mtk_dp.c b/drivers/gpu/drm/mediatek/mtk_dp.c
+--- a/drivers/gpu/drm/mediatek/mtk_dp.c
++++ b/drivers/gpu/drm/mediatek/mtk_dp.c
+@@ -1989,6 +1989,8 @@
+ 
+ 	mtk_dp->train_info.link_rate = link_rate;
+ 	mtk_dp->train_info.lane_count = lane_count;
++	dev_dbg(mtk_dp->dev, "Link trained: rate 0x%02x, %u lanes\n",
++		link_rate, lane_count);
+ 
+ 	/*
+ 	 * After training done, we need to output normal stream instead of TPS,
+@@ -2092,7 +2094,15 @@
+ 	spin_unlock_irqrestore(&mtk_dp->irq_thread_lock, flags);
+ 
+ 	if (status & MTK_DP_THREAD_CABLE_STATE_CHG) {
+-		if (mtk_dp->bridge.dev)
++		/*
++		 * Tell DRM of a plug only after the training. DRM then reads the
++		 * EDID over the same AUX channel: read during the training, it
++		 * came between the training writes and the sink fell back to one
++		 * lane (a dock in pin assignment D, two lanes at HBR3 otherwise).
++		 * And mode_valid checks the modes against the link that was
++		 * trained, not against the lanes and the rate from before.
++		 */
++		if (mtk_dp->bridge.dev && !mtk_dp->train_info.cable_plugged_in)
+ 			drm_helper_hpd_irq_event(mtk_dp->bridge.dev);
+ 
+ 		if (!mtk_dp->train_info.cable_plugged_in) {
+@@ -2122,6 +2132,9 @@
+ 				drm_err(mtk_dp->drm_dev, "Training failed, %d\n", ret);
+ 
+ 			mtk_dp->enabled = true;
++
++			if (mtk_dp->bridge.dev)
++				drm_helper_hpd_irq_event(mtk_dp->bridge.dev);
+ 		}
+ 	}
+ 

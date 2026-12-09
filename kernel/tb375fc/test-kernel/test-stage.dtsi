@@ -644,11 +644,8 @@
 	status = "okay";
 };
 
-&lcd_avdd {
-	status = "okay";
-};
-
-&lcd_avee {
+// 패널 편향 칩 SM5109(i2c13 0x3e). tps65132 드라이버가 켤 때마다 전압 0x12(5.8 V)를 다시 쓴다
+&lcd_bias {
 	status = "okay";
 };
 

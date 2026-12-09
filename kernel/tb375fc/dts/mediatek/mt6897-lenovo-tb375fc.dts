@@ -133,39 +133,6 @@
 	};
 
 	/*
-	 * The enables of the panel's bias chip, an SM5109 at 0x3e on i2c13 (stock
-	 * bias_p-gpios and bias_n-gpios). The bootloader turns them on and writes
-	 * 0x12 to its two voltage registers, and the stock kernel does too. Stock
-	 * also waits 80 ms after the panel goes off. The chip does not keep the
-	 * voltages while off: it reads 0x0e after the panel comes back. TODO: write
-	 * them again at every power on. 5.8 V is the value by the formula of the
-	 * TPS65132, which has the same two registers; the SM5109's is not known.
-	 */
-	lcd_avdd: regulator-lcd-avdd {
-		compatible = "regulator-fixed";
-		regulator-name = "lcd_avdd";
-		regulator-min-microvolt = <5800000>;
-		regulator-max-microvolt = <5800000>;
-		gpio = <&pio 187 GPIO_ACTIVE_HIGH>;
-		enable-active-high;
-		regulator-boot-on;
-		off-on-delay-us = <80000>;
-		status = "disabled";
-	};
-
-	lcd_avee: regulator-lcd-avee {
-		compatible = "regulator-fixed";
-		regulator-name = "lcd_avee";
-		regulator-min-microvolt = <5800000>;
-		regulator-max-microvolt = <5800000>;
-		gpio = <&pio 186 GPIO_ACTIVE_HIGH>;
-		enable-active-high;
-		regulator-boot-on;
-		off-on-delay-us = <80000>;
-		status = "disabled";
-	};
-
-	/*
 	 * Camera supplies switched by GPIOs, as in the stock tree: GPIO36 is
 	 * the analog supply of both cameras, GPIO37 the digital supply of the
 	 * front one. Their voltages are not known; 2.8 V and 1.2 V are the
@@ -602,6 +569,42 @@
 					     PDO_FIXED(9000, 2000, 0)>;
 				op-sink-microwatt = <2500000>;
 			};
+		};
+	};
+};
+
+/*
+ * The panel's bias chip, an SM5109 at 0x3e (stock bias_p-gpios and
+ * bias_n-gpios for its enables). It has the two voltage registers of the
+ * TPS65132 and the same steps: 0x12 is 5.8 V by the TPS65132 formula, the
+ * value the bootloader and the stock kernel write; the SM5109's own formula is
+ * not known. The chip does not keep the voltages while its enables are low:
+ * it read 0x0e after the panel came back, and does not answer on I2C while
+ * off. The tps65132 driver writes the voltage again after each enable. Stock
+ * also waits 80 ms after the panel goes off before it comes on again.
+ */
+&i2c13 {
+	lcd_bias: regulator@3e {
+		compatible = "ti,tps65132";
+		reg = <0x3e>;
+		status = "disabled";
+
+		lcd_avdd: outp {
+			regulator-name = "lcd_avdd";
+			regulator-min-microvolt = <5800000>;
+			regulator-max-microvolt = <5800000>;
+			regulator-boot-on;
+			enable-gpios = <&pio 187 GPIO_ACTIVE_HIGH>;
+			off-on-delay-us = <80000>;
+		};
+
+		lcd_avee: outn {
+			regulator-name = "lcd_avee";
+			regulator-min-microvolt = <5800000>;
+			regulator-max-microvolt = <5800000>;
+			regulator-boot-on;
+			enable-gpios = <&pio 186 GPIO_ACTIVE_HIGH>;
+			off-on-delay-us = <80000>;
 		};
 	};
 };

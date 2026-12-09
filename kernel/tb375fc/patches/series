@@ -359,3 +359,10 @@
 0907-tb375fc-let-the-USB-DP-selector-touch-only-the-flip-bit.patch
 0908-tb375fc-usb-mtu3-hold-the-SPM-resource-requests-and-let-the-host-finish-a-disconnect.patch
 0909-tb375fc-usb-mtu3-power-port-0-up-again-after-a-sleep-in-device-role.patch
+0265-soc-mediatek-mmsys-keep-the-shared-values-of-MT6897-while-a-path-uses-them.patch
+0266-drm-mediatek-mtk_dp-train-before-telling-DRM-of-a-plug.patch
+0268-drm-mediatek-mtk_dp-offer-no-YUV-422-modes-on-MT6897.patch
+0269-drm-mediatek-mtk_dp-read-the-EDID-of-a-USB-C-plug-after-the-training.patch
+0270-drm-mediatek-mtk_dp-bring-the-MT6897-PHY-up-again-at-each-link-rate.patch
+0271-usb-mtu3-unbind-the-xHCI-before-the-ports-go-to-the-device-controller.patch
+0272-regulator-tps65132-write-the-voltage-again-after-each-enable.patch

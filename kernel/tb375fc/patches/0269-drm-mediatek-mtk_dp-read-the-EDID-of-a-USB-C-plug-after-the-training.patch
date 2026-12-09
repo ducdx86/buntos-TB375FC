@@ -1,0 +1,116 @@
+From: buntOS contributors
+Subject: [PATCH] drm/mediatek: mtk_dp: read the EDID of a USB-C plug after the training
+
+Behind a USB-C port, PD tells DRM of a plug through the out-of-band
+event of the connector: the bridge connector sets the status and sends
+the hotplug event at once, while the transmitter starts training only
+when hpd_notify forces its HPD. Userspace read the modes then, and
+mode_valid checked them against train_info from before the training (4
+lanes at HBR2 after probe), so a dock that trains two lanes at HBR still
+offered 3840x2160. The event after the training changes nothing for
+userspace: the status was already connected.
+
+Make the EDID read of a USB-C plug wait for the training, up to two
+seconds: hpd_notify rearms a completion on a plug, the thread completes
+it when the training is done or the cable is gone, and an unplug
+completes it too. The modes are then checked against the trained link,
+and the EDID no longer crosses the training on the AUX channel.
+
+---
+diff --git a/drivers/gpu/drm/mediatek/mtk_dp.c b/drivers/gpu/drm/mediatek/mtk_dp.c
+--- a/drivers/gpu/drm/mediatek/mtk_dp.c
++++ b/drivers/gpu/drm/mediatek/mtk_dp.c
+@@ -17,6 +17,7 @@
+ #include <drm/drm_probe_helper.h>
+ #include <linux/arm-smccc.h>
+ #include <linux/clk.h>
++#include <linux/completion.h>
+ #include <linux/delay.h>
+ #include <linux/errno.h>
+ #include <linux/kernel.h>
+@@ -75,6 +76,8 @@
+ #define MTK_DP_AUX_WAIT_REPLY_COUNT 20
+ #define MTK_DP_TBC_BUF_READ_START_ADDR 0x8
+ #define MTK_DP_TRAIN_VOLTAGE_LEVEL_RETRY 5
++/* How long the EDID of a USB-C plug waits for the training of its link */
++#define MTK_DP_USBC_TRAIN_WAIT_MS 2000
+ #define MTK_DP_TRAIN_DOWNSCALE_RETRY 10
+ #define MTK_DP_VERSION 0x11
+ #define MTK_DP_SDP_AUI 0x4
+@@ -173,6 +176,12 @@
+ 
+ 	/* The orientation of the plug of a USB-C port */
+ 	struct typec_switch_dev *typec_sw;
++	/*
++	 * Done once the link of a USB-C plug is trained, or when there is no
++	 * plug. The EDID waits for it: PD tells DRM of the plug at once, and the
++	 * modes DRM then checks need the link that the training finds.
++	 */
++	struct completion usbc_trained;
+ };
+ 
+ struct mtk_dp_data {
+@@ -2125,6 +2134,7 @@
+ 			mtk_dp->need_debounce = false;
+ 			mod_timer(&mtk_dp->debounce_timer,
+ 				  jiffies + msecs_to_jiffies(100) - 1);
++			complete_all(&mtk_dp->usbc_trained);
+ 		} else {
+ 			mtk_dp_aux_panel_poweron(mtk_dp, true);
+ 
+@@ -2138,6 +2148,7 @@
+ 				drm_err(mtk_dp->drm_dev, "Training failed, %d\n", ret);
+ 
+ 			mtk_dp->enabled = true;
++			complete_all(&mtk_dp->usbc_trained);
+ 
+ 			if (mtk_dp->bridge.dev)
+ 				drm_helper_hpd_irq_event(mtk_dp->bridge.dev);
+@@ -2378,10 +2389,23 @@
+ 					       struct drm_connector *connector)
+ {
+ 	struct mtk_dp *mtk_dp = mtk_dp_from_bridge(bridge);
+-	bool enabled = mtk_dp->enabled;
++	bool enabled;
+ 	const struct drm_edid *drm_edid;
+ 	struct mtk_dp_audio_cfg *audio_caps = &mtk_dp->info.audio_cur_cfg;
+ 
++	/*
++	 * On USB-C, PD tells DRM of a plug before the link is trained, and DRM
++	 * reads the modes at once. Wait for the training: the modes are then
++	 * checked against the trained link, and the EDID does not cross the
++	 * training on the AUX channel. A training takes well under a second.
++	 */
++	if (mtk_dp->typec_sw &&
++	    !wait_for_completion_timeout(&mtk_dp->usbc_trained,
++					 msecs_to_jiffies(MTK_DP_USBC_TRAIN_WAIT_MS)))
++		dev_warn(mtk_dp->dev, "reading the EDID before the link is trained\n");
++
++	enabled = mtk_dp->enabled;
++
+ 	if (!enabled) {
+ 		drm_atomic_bridge_chain_pre_enable(bridge, connector->state->state);
+ 		mtk_dp_aux_panel_poweron(mtk_dp, true);
+@@ -2800,6 +2824,10 @@
+ 		return;
+ 
+ 	mtk_dp->usbc_hpd = connected;
++	if (connected)
++		reinit_completion(&mtk_dp->usbc_trained);
++	else
++		complete_all(&mtk_dp->usbc_trained);
+ 
+ 	mtk_dp_update_bits(mtk_dp, MTK_DP_TRANS_P0_3414,
+ 			   MTK_DP_HPD_OVR_EN | (connected ? MTK_DP_HPD_SET : 0),
+@@ -3045,6 +3073,11 @@
+ 	if (ret)
+ 		return ret;
+ 
++	/* Before the switch is there: PD can tell of a plug from then on */
++	init_completion(&mtk_dp->usbc_trained);
++	/* No plug yet: nothing to wait for */
++	complete_all(&mtk_dp->usbc_trained);
++
+ 	ret = mtk_dp_register_typec_switch(mtk_dp);
+ 	if (ret) {
+ 		platform_device_unregister(mtk_dp->phy_dev);

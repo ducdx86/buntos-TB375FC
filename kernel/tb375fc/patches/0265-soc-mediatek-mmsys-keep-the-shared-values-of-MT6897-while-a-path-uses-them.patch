@@ -1,0 +1,223 @@
+From: buntOS contributors
+Subject: [PATCH] soc: mediatek: mmsys: keep the shared values of MT6897 while a path uses them
+
+On MT6897 the panel path and the DisplayPort path run on the same dispsys0
+and ovlsys0. Both controllers have values that belong to the whole
+controller rather than to one path: the bypass of the shadow registers of
+their multiplexers and the low power requests. Only the panel path wrote
+them, and its disconnect cleared them, so turning the panel off while a
+monitor was on left the monitor running with the bypass off and the
+low power requests cleared (read on the device: dispsys0 0xc30 and 0x0f4,
+ovlsys0 0xf00 and the SODI bits of 0x0f0 went to 0 and came back with the
+panel).
+
+Mark such routes as shared. Every path that needs them sets them, and
+the disconnect of one leaves them alone while another connected path has
+a shared route on the same bits. With the last path gone they go to 0 as
+before. The DisplayPort path now sets them too, so it no longer depends on
+the panel path for them.
+
+---
+diff --git a/drivers/soc/mediatek/mt6897-mmsys.h b/drivers/soc/mediatek/mt6897-mmsys.h
+--- a/drivers/soc/mediatek/mt6897-mmsys.h
++++ b/drivers/soc/mediatek/mt6897-mmsys.h
+@@ -85,11 +85,11 @@
+  * own lines and to set up the low power requests.
+  */
+ static const struct mtk_mmsys_routes mt6897_dispsys0_routing_table[] = {
+-	MMSYS_ROUTE(OVL_2L, 0, DSC, 0, MT6897_DISP_BYPASS_MUX_SHADOW,
+-		    MT6897_BYPASS_MUX_SHADOW, MT6897_BYPASS_MUX_SHADOW),
++	MMSYS_ROUTE_SHARED(OVL_2L, 0, DSC, 0, MT6897_DISP_BYPASS_MUX_SHADOW,
++			   MT6897_BYPASS_MUX_SHADOW, MT6897_BYPASS_MUX_SHADOW),
+ 	MMSYS_ROUTE(OVL_2L, 0, DSC, 0, MT6897_DISP_INTMERGE, GENMASK(31, 0), 0),
+-	MMSYS_ROUTE(OVL_2L, 0, DSC, 0, MT6897_DISP_SODI_REQ_MASK,
+-		    GENMASK(31, 0), MT6897_SODI_REQ_VAL),
++	MMSYS_ROUTE_SHARED(OVL_2L, 0, DSC, 0, MT6897_DISP_SODI_REQ_MASK,
++			   GENMASK(31, 0), MT6897_SODI_REQ_VAL),
+ 	MMSYS_ROUTE(OVL_2L, 0, DSC, 0, MT6897_DISP_EMI_REQ_CTL, GENMASK(31, 0), 0),
+ 	MMSYS_ROUTE(OVL_2L, 0, DSC, 0, MT6897_DISP_PQ_PATH_SEL, GENMASK(31, 0), 0),
+ 	MMSYS_ROUTE(OVL_2L, 0, DSC, 0, MT6897_PQ_IN_CROSSBAR0_MOUT_EN,
+@@ -118,9 +118,14 @@
+ 	 * The DisplayPort path comes in on relay 2 and goes around the picture
+ 	 * quality and compression blocks to the DP_INTF. It only sets its own
+ 	 * bits: the main path runs beside it. The bypass of the shadow registers
+-	 * is the main path's: clearing it when the DisplayPort path goes would
+-	 * stop the panel's updates.
++	 * and the low power requests belong to the whole controller: both paths
++	 * set them and they go only with the last path, so that either display
++	 * keeps going while the other is off.
+ 	 */
++	MMSYS_ROUTE_SHARED(OVL_2L, 2, DP_INTF, 0, MT6897_DISP_BYPASS_MUX_SHADOW,
++			   MT6897_BYPASS_MUX_SHADOW, MT6897_BYPASS_MUX_SHADOW),
++	MMSYS_ROUTE_SHARED(OVL_2L, 2, DP_INTF, 0, MT6897_DISP_SODI_REQ_MASK,
++			   GENMASK(31, 0), MT6897_SODI_REQ_VAL),
+ 	MMSYS_ROUTE(OVL_2L, 2, DP_INTF, 0, MT6897_PQ_IN_CROSSBAR2_MOUT_EN,
+ 		    MT6897_DLI_RELAY2_TO_PQ_OUT_CROSSBAR4,
+ 		    MT6897_DLI_RELAY2_TO_PQ_OUT_CROSSBAR4),
+@@ -167,11 +172,11 @@
+ };
+ 
+ static const struct mtk_mmsys_routes mt6897_ovlsys0_routing_table[] = {
+-	MMSYS_ROUTE(OVL_2L, 0, DSC, 0, MT6897_OVLSYS_BYPASS_MUX_SHADOW,
+-		    MT6897_BYPASS_MUX_SHADOW, MT6897_BYPASS_MUX_SHADOW),
++	MMSYS_ROUTE_SHARED(OVL_2L, 0, DSC, 0, MT6897_OVLSYS_BYPASS_MUX_SHADOW,
++			   MT6897_BYPASS_MUX_SHADOW, MT6897_BYPASS_MUX_SHADOW),
+ 	MMSYS_ROUTE(OVL_2L, 0, DSC, 0, MT6897_OVLSYS_INTMERGE, GENMASK(31, 0), 0),
+-	MMSYS_ROUTE(OVL_2L, 0, DSC, 0, MT6897_OVLSYS_MISC,
+-		    MT6897_OVLSYS_MISC_SODI, MT6897_OVLSYS0_MISC_SODI_VAL),
++	MMSYS_ROUTE_SHARED(OVL_2L, 0, DSC, 0, MT6897_OVLSYS_MISC,
++			   MT6897_OVLSYS_MISC_SODI, MT6897_OVLSYS0_MISC_SODI_VAL),
+ 	MMSYS_ROUTE(OVL_2L, 0, DSC, 0, MT6897_OVLSYS_OVL_CON,
+ 		    MT6897_OVL_CON_CROSSBARS & ~MT6897_OVL2_2L_TO_BLEND_CROSSBAR2,
+ 		    MT6897_OVL0_2L_TO_BLEND_CROSSBAR0),
+@@ -188,7 +193,14 @@
+ 		    GENMASK(31, 0) & ~MT6897_OVL2_2L_TO_DLO_RELAY5, 0),
+ 	MMSYS_ROUTE(OVL_2L, 0, DSC, 0, MT6897_OVL_BLEND_CROSSBAR3_MOUT_EN,
+ 		    GENMASK(31, 0), 0),
+-	/* The DisplayPort path leaves on relay 5, with only its own bits */
++	/*
++	 * The DisplayPort path leaves on relay 5, with only its own bits and the
++	 * shared ones of the controller (see dispsys0)
++	 */
++	MMSYS_ROUTE_SHARED(OVL_2L, 2, DP_INTF, 0, MT6897_OVLSYS_BYPASS_MUX_SHADOW,
++			   MT6897_BYPASS_MUX_SHADOW, MT6897_BYPASS_MUX_SHADOW),
++	MMSYS_ROUTE_SHARED(OVL_2L, 2, DP_INTF, 0, MT6897_OVLSYS_MISC,
++			   MT6897_OVLSYS_MISC_SODI, MT6897_OVLSYS0_MISC_SODI_VAL),
+ 	MMSYS_ROUTE(OVL_2L, 2, DP_INTF, 0, MT6897_OVLSYS_OVL_CON,
+ 		    MT6897_OVL2_2L_TO_BLEND_CROSSBAR2 | MT6897_OVL2_2L_TO_BG_CROSSBAR2,
+ 		    MT6897_OVL2_2L_TO_BLEND_CROSSBAR2),
+diff --git a/drivers/soc/mediatek/mtk-mmsys.c b/drivers/soc/mediatek/mtk-mmsys.c
+--- a/drivers/soc/mediatek/mtk-mmsys.c
++++ b/drivers/soc/mediatek/mtk-mmsys.c
+@@ -187,6 +187,9 @@
+ 	spinlock_t lock; /* protects mmsys_sw_rst_b reg */
+ 	struct reset_controller_dev rcdev;
+ 	struct cmdq_client_reg cmdq_base;
++	/* The shared routes (MMSYS_ROUTE_SHARED) of the connected paths */
++	unsigned long *shared_on;
++	spinlock_t shared_lock; /* protects shared_on and the shared registers */
+ };
+ 
+ static void mtk_mmsys_update_bits(struct mtk_mmsys *mmsys, u32 offset, u32 mask, u32 val,
+@@ -211,6 +214,19 @@
+ 	writel_relaxed(tmp, mmsys->regs + offset);
+ }
+ 
++/* Whether a connected path still has a shared route on the same bits as @index */
++static bool mtk_mmsys_shared_in_use(struct mtk_mmsys *mmsys, int index)
++{
++	const struct mtk_mmsys_routes *routes = mmsys->data->routes;
++	int i;
++
++	for_each_set_bit(i, mmsys->shared_on, mmsys->data->num_routes)
++		if (routes[i].addr == routes[index].addr &&
++		    routes[i].mask & routes[index].mask)
++			return true;
++	return false;
++}
++
+ void mtk_mmsys_ddp_connect(struct device *dev,
+ 			   enum mtk_ddp_comp_id cur,
+ 			   enum mtk_ddp_comp_id next)
+@@ -219,10 +235,18 @@
+ 	const struct mtk_mmsys_routes *routes = mmsys->data->routes;
+ 	int i;
+ 
+-	for (i = 0; i < mmsys->data->num_routes; i++)
+-		if (cur == routes[i].from_comp && next == routes[i].to_comp)
+-			mtk_mmsys_update_bits(mmsys, routes[i].addr, routes[i].mask,
+-					      routes[i].val, NULL);
++	unsigned long flags;
++
++	spin_lock_irqsave(&mmsys->shared_lock, flags);
++	for (i = 0; i < mmsys->data->num_routes; i++) {
++		if (cur != routes[i].from_comp || next != routes[i].to_comp)
++			continue;
++		mtk_mmsys_update_bits(mmsys, routes[i].addr, routes[i].mask,
++				      routes[i].val, NULL);
++		if (routes[i].shared && mmsys->shared_on)
++			set_bit(i, mmsys->shared_on);
++	}
++	spin_unlock_irqrestore(&mmsys->shared_lock, flags);
+ 
+ 	if (mmsys->data->vsync_len)
+ 		mtk_mmsys_update_bits(mmsys, MT8188_VDO1_MIXER_VSYNC_LEN, GENMASK(31, 0),
+@@ -238,9 +262,26 @@
+ 	const struct mtk_mmsys_routes *routes = mmsys->data->routes;
+ 	int i;
+ 
+-	for (i = 0; i < mmsys->data->num_routes; i++)
+-		if (cur == routes[i].from_comp && next == routes[i].to_comp)
+-			mtk_mmsys_update_bits(mmsys, routes[i].addr, routes[i].mask, 0, NULL);
++	unsigned long flags;
++
++	spin_lock_irqsave(&mmsys->shared_lock, flags);
++	for (i = 0; i < mmsys->data->num_routes; i++) {
++		if (cur != routes[i].from_comp || next != routes[i].to_comp)
++			continue;
++		if (routes[i].shared && mmsys->shared_on) {
++			clear_bit(i, mmsys->shared_on);
++			/*
++			 * Another path still needs it. On MT6897 the panel and the
++			 * DisplayPort paths share the shadow bypass and the low power
++			 * requests of dispsys0 and ovlsys0: clearing them with the
++			 * panel off held back the other display.
++			 */
++			if (mtk_mmsys_shared_in_use(mmsys, i))
++				continue;
++		}
++		mtk_mmsys_update_bits(mmsys, routes[i].addr, routes[i].mask, 0, NULL);
++	}
++	spin_unlock_irqrestore(&mmsys->shared_lock, flags);
+ }
+ EXPORT_SYMBOL_GPL(mtk_mmsys_ddp_disconnect);
+ 
+@@ -436,6 +477,17 @@
+ 
+ 	mmsys->data = of_device_get_match_data(&pdev->dev);
+ 
++	spin_lock_init(&mmsys->shared_lock);
++	for (int i = 0; i < mmsys->data->num_routes; i++) {
++		if (!mmsys->data->routes[i].shared)
++			continue;
++		mmsys->shared_on = devm_bitmap_zalloc(dev, mmsys->data->num_routes,
++						      GFP_KERNEL);
++		if (!mmsys->shared_on)
++			return -ENOMEM;
++		break;
++	}
++
+ 	if (mmsys->data->num_resets > 0) {
+ 		spin_lock_init(&mmsys->lock);
+ 
+diff --git a/drivers/soc/mediatek/mtk-mmsys.h b/drivers/soc/mediatek/mtk-mmsys.h
+--- a/drivers/soc/mediatek/mtk-mmsys.h
++++ b/drivers/soc/mediatek/mtk-mmsys.h
+@@ -94,12 +94,27 @@
+ 	   (selection))							\
+ 	}
+ 
++/*
++ * A value of the whole controller that more than one path sets, such as the
++ * bypass of its shadow registers or its low power requests. It goes back to 0
++ * only when the last of the paths that set it goes.
++ */
++#define MMSYS_ROUTE_SHARED(from, fsid, to, tsid, reg_addr, reg_mask, selection) \
++	{ DDP_COMPONENT_##from##fsid, DDP_COMPONENT_##to##tsid, reg_addr, reg_mask, \
++	  (__BUILD_BUG_ON_ZERO_MSG((reg_mask) == 0, "Invalid mask") +	\
++	   __BUILD_BUG_ON_ZERO_MSG(~(reg_mask) & (selection),		\
++				   #selection " does not fit in "	\
++				   #reg_mask) +				\
++	   (selection)), true						\
++	}
++
+ struct mtk_mmsys_routes {
+ 	u32 from_comp;
+ 	u32 to_comp;
+ 	u32 addr;
+ 	u32 mask;
+ 	u32 val;
++	bool shared;
+ };
+ 
+ /**

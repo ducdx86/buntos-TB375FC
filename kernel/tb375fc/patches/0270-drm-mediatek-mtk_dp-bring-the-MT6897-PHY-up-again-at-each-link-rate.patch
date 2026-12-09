@@ -1,0 +1,114 @@
+From: buntOS contributors
+Subject: [PATCH] drm/mediatek: mtk_dp: bring the MT6897 PHY up again at each link rate
+
+The training of a dock behind the USB-C port (pin assignment D, two
+lanes, a sink that takes HBR3) never got past HBR: at HBR3 and HBR2 no
+lane recovered the clock, the sink asked for the highest swing and the
+training fell back. Logging every attempt showed the same at each plug.
+
+The vendor kernel (mhal_DPTx_SetTxRate) does more than write the rate:
+it powers the TPLL and the lanes off, resets the digital PHY, sets a
+gear of the analog PHY for the rate (3 for RBR, 5 for HBR and HBR2, 2
+for HBR3), powers them on and waits for the ready bits of the digital
+PHY. Doing the same on MT6897, the dock trains two lanes at HBR2 at the
+first plug and at every retraining after it (logged on the device, the
+monitor shows 2560x1440 at 60 Hz). Turning it off again on the same
+plug brought back the fallback to HBR. The gear value and the spread
+spectrum settings did not change the outcome; the power cycle and the
+reset do. HBR3 still fails on lane 1 with this dock.
+
+---
+diff --git a/drivers/gpu/drm/mediatek/mtk_dp.c b/drivers/gpu/drm/mediatek/mtk_dp.c
+--- a/drivers/gpu/drm/mediatek/mtk_dp.c
++++ b/drivers/gpu/drm/mediatek/mtk_dp.c
+@@ -16,6 +16,7 @@
+ #include <drm/drm_print.h>
+ #include <drm/drm_probe_helper.h>
+ #include <linux/arm-smccc.h>
++#include <linux/bitfield.h>
+ #include <linux/clk.h>
+ #include <linux/completion.h>
+ #include <linux/delay.h>
+@@ -64,6 +65,15 @@
+ 					 MTK_DP_HPD_INTERRUPT)
+ #define MTK_DP_PHY_PWR_MT6897		0x1010
+ #define MTK_DP_PHY_PWR_TPLL_LANES	0x7
++#define MTK_DP_PHY_PWR_OFF_TPLL_LANES	0x3
++/* MT6897: the reset of the digital PHY, its ready bits and the rate gear of the analog PHY */
++#define MTK_DP_PHYD_SW_RST_MT6897	0x1038
++#define MTK_DP_PHYD_RELEASE		BIT(0)
++#define MTK_DP_PHYD_READY_MT6897	0x1088
++#define MTK_DP_PHYD_READY		(BIT(3) | BIT(0))
++#define MTK_DP_PHYA_GEAR_MT6897		0x003c
++#define MTK_DP_PHYA_GEAR_EN		BIT(23)
++#define MTK_DP_PHYA_GEAR		GENMASK(28, 24)
+ #define MTK_DP_SEC_402C			0x402c
+ #define MTK_DP_SEC_VIDEO_MUTE_UPDATE	BIT(4)
+ 
+@@ -1320,6 +1330,40 @@
+ 			   RG_XTP_LN3_TX_IMPSEL_NMOS);
+ }
+ 
++/*
++ * MT6897 brings the PHY up again at each link rate, as the vendor kernel does
++ * (mhal_DPTx_SetTxRate): the TPLL and the lanes go off, the digital PHY is
++ * reset and the analog PHY gets the gear of the rate; the caller powers them
++ * on again. Without it the TPLL kept the first rate it locked at: a dock that
++ * trains two lanes at HBR2 with it fell back to HBR every time.
++ */
++static void mtk_dp_phy_rate_down_mt6897(struct mtk_dp *mtk_dp, u32 link_rate)
++{
++	u32 gear;
++
++	switch (link_rate) {
++	case DP_LINK_BW_1_62:
++		gear = 3;
++		break;
++	case DP_LINK_BW_2_7:
++	case DP_LINK_BW_5_4:
++		gear = 5;
++		break;
++	default:
++		gear = 2;
++		break;
++	}
++
++	mtk_dp_write(mtk_dp, MTK_DP_PHY_PWR_MT6897, MTK_DP_PHY_PWR_OFF_TPLL_LANES);
++	mtk_dp_update_bits(mtk_dp, MTK_DP_PHYD_SW_RST_MT6897, 0, MTK_DP_PHYD_RELEASE);
++	mtk_dp_update_bits(mtk_dp, MTK_DP_PHYD_SW_RST_MT6897, MTK_DP_PHYD_RELEASE,
++			   MTK_DP_PHYD_RELEASE);
++	usleep_range(10000, 11000);
++	mtk_dp_update_bits(mtk_dp, MTK_DP_PHYA_GEAR_MT6897,
++			   MTK_DP_PHYA_GEAR_EN | FIELD_PREP(MTK_DP_PHYA_GEAR, gear),
++			   MTK_DP_PHYA_GEAR_EN | MTK_DP_PHYA_GEAR);
++}
++
+ static int mtk_dp_phy_configure(struct mtk_dp *mtk_dp,
+ 				u32 link_rate, int lane_count)
+ {
+@@ -1341,12 +1385,24 @@
+ 	if (ret)
+ 		return ret;
+ 
++	if (mtk_dp->data->phy_analog_mt6897)
++		mtk_dp_phy_rate_down_mt6897(mtk_dp, link_rate);
++
+ 	mtk_dp_set_calibration_data(mtk_dp);
+ 	mtk_dp_update_bits(mtk_dp, MTK_DP_TOP_PWR_STATE,
+ 			   DP_PWR_STATE_BANDGAP_TPLL_LANE, DP_PWR_STATE_MASK);
+ 	/* The vendor kernel powers the TPLL and the lanes in the PHY as well */
+-	if (mtk_dp->data->phy_analog_mt6897)
++	if (mtk_dp->data->phy_analog_mt6897) {
++		u32 val;
++
+ 		mtk_dp_write(mtk_dp, MTK_DP_PHY_PWR_MT6897, MTK_DP_PHY_PWR_TPLL_LANES);
++		/* The vendor kernel waits for the digital PHY in the same way */
++		if (regmap_read_poll_timeout(mtk_dp->regs, MTK_DP_PHYD_READY_MT6897, val,
++					     (val & MTK_DP_PHYD_READY) == MTK_DP_PHYD_READY,
++					     100, 1000))
++			dev_warn(mtk_dp->dev, "the PHY is not ready at rate 0x%02x: %#x\n",
++				 link_rate, val);
++	}
+ 
+ 	return 0;
+ }

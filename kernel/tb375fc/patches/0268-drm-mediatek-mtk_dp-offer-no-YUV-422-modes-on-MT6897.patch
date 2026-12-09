@@ -1,0 +1,77 @@
+From: buntOS contributors
+Subject: [PATCH] drm/mediatek: mtk_dp: offer no YUV 4:2:2 modes on MT6897
+
+On MT6897 a mode that the link carries only as YUV 4:2:2 stopped the
+pipe: 2560x1440 at 60 Hz on two lanes at HBR, which mode_valid let
+through because the sink takes YUV 4:2:2, gave no vblank and no flip,
+and the pipe stayed stopped until the cable was pulled, whatever mode
+came after. RGB modes on the same link (1920x1080 at 60 Hz) work.
+
+Add no_yuv422 to the platform data and set it for MT6897: mode_valid then
+counts 24 bits a pixel and the bridge never asks for YUYV, so only RGB
+modes that the link carries are offered.
+
+Log the trained link at info level, one line a plug. Which modes are
+offered follows from it, and the same dock trained two lanes at HBR3 on
+one plug and at HBR on another.
+
+---
+diff --git a/drivers/gpu/drm/mediatek/mtk_dp.c b/drivers/gpu/drm/mediatek/mtk_dp.c
+--- a/drivers/gpu/drm/mediatek/mtk_dp.c
++++ b/drivers/gpu/drm/mediatek/mtk_dp.c
+@@ -186,6 +186,11 @@
+ 	u16 enc1_3368_val;
+ 	/* Analog settings of the PHY on top of the reset values */
+ 	bool phy_analog_mt6897;
++	/*
++	 * The path in front of the transmitter cannot send YUV 4:2:2: only RGB
++	 * modes that the link carries are offered.
++	 */
++	bool no_yuv422;
+ 	bool audio_supported;
+ 	bool audio_pkt_in_hblank_area;
+ 	u16 audio_m_div2_bit;
+@@ -1989,8 +1994,9 @@
+ 
+ 	mtk_dp->train_info.link_rate = link_rate;
+ 	mtk_dp->train_info.lane_count = lane_count;
+-	dev_dbg(mtk_dp->dev, "Link trained: rate 0x%02x, %u lanes\n",
+-		link_rate, lane_count);
++	/* One line a plug: the link sets which modes are offered */
++	dev_info(mtk_dp->dev, "Link trained: rate 0x%02x, %u lanes\n",
++		 link_rate, lane_count);
+ 
+ 	/*
+ 	 * After training done, we need to output normal stream instead of TPS,
+@@ -2657,7 +2663,8 @@
+ 			 const struct drm_display_mode *mode)
+ {
+ 	struct mtk_dp *mtk_dp = mtk_dp_from_bridge(bridge);
+-	u32 bpp = info->color_formats & BIT(DRM_OUTPUT_COLOR_FORMAT_YCBCR422) ? 16 : 24;
++	u32 bpp = info->color_formats & BIT(DRM_OUTPUT_COLOR_FORMAT_YCBCR422) &&
++		  !mtk_dp->data->no_yuv422 ? 16 : 24;
+ 	u32 lane_count_min = mtk_dp->train_info.lane_count;
+ 	u32 rate = drm_dp_bw_code_to_link_rate(mtk_dp->train_info.link_rate) *
+ 		   lane_count_min;
+@@ -2724,7 +2731,8 @@
+ 	 */
+ 	if (((rate * 97 / 100) < (mode->clock * 24 / 8)) &&
+ 	    ((rate * 97 / 100) > (mode->clock * 16 / 8)) &&
+-	    (display_info->color_formats & BIT(DRM_OUTPUT_COLOR_FORMAT_YCBCR422))) {
++	    (display_info->color_formats & BIT(DRM_OUTPUT_COLOR_FORMAT_YCBCR422)) &&
++	    !mtk_dp->data->no_yuv422) {
+ 		input_fmts = kcalloc(1, sizeof(*input_fmts), GFP_KERNEL);
+ 		if (!input_fmts)
+ 			return NULL;
+@@ -3155,6 +3163,11 @@
+ 	/* BS_FOLLOW_SEL and a BS2BS mode of 4 on top of the others */
+ 	.enc1_3368_val = 0xc111,
+ 	.phy_analog_mt6897 = true,
++	/*
++	 * A mode sent as YUV 4:2:2 stopped the pipe: no vblank came and it stayed
++	 * stopped until the cable was pulled (2560x1440 on two lanes at HBR)
++	 */
++	.no_yuv422 = true,
+ };
+ 
+ static const struct mtk_dp_data mt8188_dp_data = {

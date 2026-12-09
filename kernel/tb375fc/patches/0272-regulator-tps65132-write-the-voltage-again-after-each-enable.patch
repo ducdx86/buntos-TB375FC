@@ -1,0 +1,173 @@
+From: buntOS contributors
+Subject: [PATCH] regulator: tps65132: write the voltage again after each enable
+
+Some parts of this kind lose their output voltages while the enable
+pins are low. The SM5109 that biases the panel of the Lenovo TB375FC
+has the two voltage registers of the TPS65132 and its steps: the
+bootloader and the stock kernel write 0x12 (5.8 V) at every power on.
+Read on the device after the panel was turned off and on, both
+registers held 0x0e, the reset value, and the part did not answer on
+I2C while off.
+
+Keep the selector that was set, or the first one read while the part is
+on, and write it again after the enable pin goes high. Give the kept
+value back while the part is off instead of reading a part that does
+not answer.
+
+Also read off-on-delay-us from the output nodes, the least time between
+a disable and an enable, as the fixed regulator does: stock waits 80 ms
+after the panel goes off.
+
+---
+diff --git a/Documentation/devicetree/bindings/regulator/ti,tps65132.yaml b/Documentation/devicetree/bindings/regulator/ti,tps65132.yaml
+--- a/Documentation/devicetree/bindings/regulator/ti,tps65132.yaml
++++ b/Documentation/devicetree/bindings/regulator/ti,tps65132.yaml
+@@ -47,6 +47,11 @@
+       ti,active-discharge-time-us:
+         description: Regulator active discharge time in microseconds.
+ 
++      off-on-delay-us:
++        description:
++          The least time in microseconds between turning the output off and
++          on again.
++
+     dependencies:
+       active-discharge-gpios: [ 'ti,active-discharge-time-us' ]
+ 
+diff --git a/drivers/regulator/tps65132-regulator.c b/drivers/regulator/tps65132-regulator.c
+--- a/drivers/regulator/tps65132-regulator.c
++++ b/drivers/regulator/tps65132-regulator.c
+@@ -22,6 +22,7 @@
+ #include <linux/gpio/consumer.h>
+ #include <linux/i2c.h>
+ #include <linux/module.h>
++#include <linux/of.h>
+ #include <linux/regmap.h>
+ #include <linux/regulator/driver.h>
+ #include <linux/regulator/machine.h>
+@@ -51,6 +52,8 @@
+ 	struct gpio_desc *act_dis_gpiod;
+ 	unsigned int act_dis_time_us;
+ 	int ena_gpio_state;
++	/* The voltage selector to write again after each enable, or -1 */
++	int vsel;
+ };
+ 
+ struct tps65132_regulator {
+@@ -68,6 +71,29 @@
+ 	if (!IS_ERR(rpdata->en_gpiod)) {
+ 		gpiod_set_value_cansleep(rpdata->en_gpiod, 1);
+ 		rpdata->ena_gpio_state = 1;
++
++		/*
++		 * Some parts of this kind (the SM5109 of the Lenovo TB375FC) do
++		 * not keep their output voltages while the enable pins are low:
++		 * they come back at their reset value and do not answer on I2C
++		 * while off. Write the voltage again once the part is up.
++		 */
++		if (rpdata->vsel >= 0) {
++			int try;
++
++			for (try = 0; try < 3; try++) {
++				usleep_range(1000, 1500);
++				ret = regmap_update_bits(rdev->regmap,
++							 rdev->desc->vsel_reg,
++							 rdev->desc->vsel_mask,
++							 rpdata->vsel);
++				if (!ret)
++					break;
++			}
++			if (ret)
++				dev_warn(tps->dev, "%s: voltage not restored: %d\n",
++					 rdev->desc->name, ret);
++		}
+ 	}
+ 
+ 	/* Hardware automatically enable discharge bit in enable */
+@@ -117,14 +143,49 @@
+ 	return 1;
+ }
+ 
++/* Remember the voltage, to write it again after an enable */
++static int tps65132_set_voltage_sel(struct regulator_dev *rdev, unsigned int sel)
++{
++	struct tps65132_regulator *tps = rdev_get_drvdata(rdev);
++	struct tps65132_reg_pdata *rpdata = &tps->reg_pdata[rdev_get_id(rdev)];
++	int ret;
++
++	ret = regulator_set_voltage_sel_regmap(rdev, sel);
++	if (!ret)
++		rpdata->vsel = sel;
++
++	return ret;
++}
++
++/*
++ * While its enable pin is low the part does not answer: give the voltage it
++ * gets at the next enable. The first read, at registration while the
++ * bootloader keeps the part on, is the voltage to keep.
++ */
++static int tps65132_get_voltage_sel(struct regulator_dev *rdev)
++{
++	struct tps65132_regulator *tps = rdev_get_drvdata(rdev);
++	struct tps65132_reg_pdata *rpdata = &tps->reg_pdata[rdev_get_id(rdev)];
++	int ret;
++
++	if (!IS_ERR(rpdata->en_gpiod) && !rpdata->ena_gpio_state && rpdata->vsel >= 0)
++		return rpdata->vsel;
++
++	ret = regulator_get_voltage_sel_regmap(rdev);
++	if (ret >= 0 && rpdata->vsel < 0)
++		rpdata->vsel = ret;
++
++	return ret;
++}
++
+ static const struct regulator_ops tps65132_regulator_ops = {
+ 	.enable = tps65132_regulator_enable,
+ 	.disable = tps65132_regulator_disable,
+ 	.is_enabled = tps65132_regulator_is_enabled,
+ 	.list_voltage = regulator_list_voltage_linear,
+ 	.map_voltage = regulator_map_voltage_linear,
+-	.get_voltage_sel = regulator_get_voltage_sel_regmap,
+-	.set_voltage_sel = regulator_set_voltage_sel_regmap,
++	.get_voltage_sel = tps65132_get_voltage_sel,
++	.set_voltage_sel = tps65132_set_voltage_sel,
+ 	.set_active_discharge = regulator_set_active_discharge_regmap,
+ };
+ 
+@@ -227,6 +288,8 @@
+ 	struct regulator_dev *rdev;
+ 	struct regmap *rmap;
+ 	struct regulator_config config = { };
++	struct regulator_desc *desc;
++	struct device_node *np;
+ 	int id;
+ 	int ret;
+ 
+@@ -245,12 +308,23 @@
+ 	tps->dev = dev;
+ 
+ 	for (id = 0; id < TPS65132_MAX_REGULATORS; ++id) {
++		tps->reg_pdata[id].vsel = -1;
++
++		/* off-on-delay-us: the least time between a disable and an enable */
++		desc = devm_kmemdup(dev, &tps_regs_desc[id], sizeof(*desc), GFP_KERNEL);
++		if (!desc)
++			return -ENOMEM;
++		np = of_get_child_by_name(dev->of_node, tps_regs_desc[id].of_match);
++		if (np) {
++			of_property_read_u32(np, "off-on-delay-us", &desc->off_on_delay);
++			of_node_put(np);
++		}
++
+ 		config.regmap = rmap;
+ 		config.dev = dev;
+ 		config.driver_data = tps;
+ 
+-		rdev = devm_regulator_register(dev, &tps_regs_desc[id],
+-					       &config);
++		rdev = devm_regulator_register(dev, desc, &config);
+ 		if (IS_ERR(rdev)) {
+ 			ret = PTR_ERR(rdev);
+ 			dev_err(dev, "regulator %s register failed: %d\n",

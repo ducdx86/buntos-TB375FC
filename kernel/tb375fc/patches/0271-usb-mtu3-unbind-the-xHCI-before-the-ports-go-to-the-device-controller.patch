@@ -1,0 +1,159 @@
+From: buntOS contributors
+Subject: [PATCH] usb: mtu3: unbind the xHCI before the ports go to the device controller
+
+On a USB-C port the dual-role switch runs at every plug. Switching from
+host to device handed port 0 to the device controller while the xHCI
+was still bound and still had the hubs and devices of a dock on its
+bus. Pulling the dock out then left the xHCI sending Stop Endpoint
+commands to ports it no longer had; they timed out and it gave the
+controller up ("xHCI host not responding to stop endpoint command",
+"HC died; cleaning up", seen on MT6897 five seconds after the unplug).
+From then on there was no host until a reboot: USBCMD stayed 0 and
+USBSTS read HCHalted. Unbinding and binding xhci-mtk by hand brought
+the dock's devices back.
+
+The vendor kernel removes its host driver when it leaves the host role
+and registers it again when it comes back. Do the same with the xHCI
+child that the controller populates: in the dual-role mode keep a
+reference to it, release its driver before the ports go to the device
+controller, and attach it again once they are the host's. The xHCI then
+disconnects the devices while it still has the ports, and each host
+session starts with a controller that runs.
+
+Only the OTG mode is affected; a host-only or device-only controller
+keeps its xHCI as before.
+
+---
+Rebased on 0908: the xHCI is detached after the 500 ms wait for the hub thread.
+
+diff --git a/drivers/usb/mtu3/mtu3.h b/drivers/usb/mtu3/mtu3.h
+index b79af6812..19a882cee 100644
+--- a/drivers/usb/mtu3/mtu3.h
++++ b/drivers/usb/mtu3/mtu3.h
+@@ -265,6 +265,8 @@ struct ssusb_mtk {
+ 	struct otg_switch_mtk otg_switch;
+ 	enum usb_dr_mode dr_mode;
+ 	bool is_host;
++	/* the xHCI child, bound to its driver only while the ports are the host's */
++	struct device *host_dev;
+ 	int u2_ports;
+ 	int u3_ports;
+ 	int u2p_dis_msk;
+diff --git a/drivers/usb/mtu3/mtu3_dr.c b/drivers/usb/mtu3/mtu3_dr.c
+index 6ca8c8576..8612d333b 100644
+--- a/drivers/usb/mtu3/mtu3_dr.c
++++ b/drivers/usb/mtu3/mtu3_dr.c
+@@ -157,6 +157,7 @@ static void ssusb_mode_sw_work(struct work_struct *work)
+ 		mtu3_stop(mtu);
+ 		switch_port_to_host(ssusb);
+ 		ssusb_set_vbus(otg_sx, 1);
++		ssusb_host_attach(ssusb);
+ 		ssusb->is_host = true;
+ 		break;
+ 	case USB_ROLE_DEVICE:
+@@ -168,6 +169,8 @@ static void ssusb_mode_sw_work(struct work_struct *work)
+ 		 */
+ 		if (current_role == USB_ROLE_HOST)
+ 			msleep(500);
++		/* The xHCI lets go of the devices while it still has the ports */
++		ssusb_host_detach(ssusb);
+ 		ssusb_set_force_mode(ssusb, MTU3_DR_FORCE_DEVICE);
+ 		ssusb->is_host = false;
+ 		ssusb_set_vbus(otg_sx, 0);
+diff --git a/drivers/usb/mtu3/mtu3_dr.h b/drivers/usb/mtu3/mtu3_dr.h
+index e325508bd..276f055a4 100644
+--- a/drivers/usb/mtu3/mtu3_dr.h
++++ b/drivers/usb/mtu3/mtu3_dr.h
+@@ -14,6 +14,8 @@
+ 
+ int ssusb_host_init(struct ssusb_mtk *ssusb, struct device_node *parent_dn);
+ void ssusb_host_exit(struct ssusb_mtk *ssusb);
++void ssusb_host_attach(struct ssusb_mtk *ssusb);
++void ssusb_host_detach(struct ssusb_mtk *ssusb);
+ int ssusb_wakeup_of_property_parse(struct ssusb_mtk *ssusb,
+ 				struct device_node *dn);
+ int ssusb_host_resume(struct ssusb_mtk *ssusb, bool p0_skipped);
+@@ -32,6 +34,12 @@ static inline int ssusb_host_init(struct ssusb_mtk *ssusb,
+ static inline void ssusb_host_exit(struct ssusb_mtk *ssusb)
+ {}
+ 
++static inline void ssusb_host_attach(struct ssusb_mtk *ssusb)
++{}
++
++static inline void ssusb_host_detach(struct ssusb_mtk *ssusb)
++{}
++
+ static inline int ssusb_wakeup_of_property_parse(
+ 	struct ssusb_mtk *ssusb, struct device_node *dn)
+ {
+diff --git a/drivers/usb/mtu3/mtu3_host.c b/drivers/usb/mtu3/mtu3_host.c
+index 8138b3f30..7317356d2 100644
+--- a/drivers/usb/mtu3/mtu3_host.c
++++ b/drivers/usb/mtu3/mtu3_host.c
+@@ -13,6 +13,7 @@
+ #include <linux/mfd/syscon.h>
+ #include <linux/of.h>
+ #include <linux/of_platform.h>
++#include <linux/platform_device.h>
+ #include <linux/regmap.h>
+ 
+ #include "mtu3.h"
+@@ -383,11 +384,58 @@ int ssusb_host_init(struct ssusb_mtk *ssusb, struct device_node *parent_dn)
+ 
+ 	dev_info(parent_dev, "xHCI platform device register success...\n");
+ 
++	/* Kept for the dual-role switch, which binds it only as host */
++	if (ssusb->dr_mode == USB_DR_MODE_OTG) {
++		struct device_node *np;
++		struct platform_device *pdev = NULL;
++
++		np = of_get_compatible_child(parent_dn, "mediatek,mtk-xhci");
++		if (np) {
++			pdev = of_find_device_by_node(np);
++			of_node_put(np);
++		}
++		ssusb->host_dev = pdev ? &pdev->dev : NULL;
++	}
++
+ 	return 0;
+ }
+ 
+ void ssusb_host_exit(struct ssusb_mtk *ssusb)
+ {
++	if (ssusb->host_dev) {
++		put_device(ssusb->host_dev);
++		ssusb->host_dev = NULL;
++	}
+ 	of_platform_depopulate(ssusb->dev);
+ 	ssusb_host_cleanup(ssusb);
+ }
++
++/*
++ * Bind the xHCI once the ports are the host's again. On a USB-C port the role
++ * comes and goes with each plug.
++ */
++void ssusb_host_attach(struct ssusb_mtk *ssusb)
++{
++	int ret;
++
++	if (!ssusb->host_dev || device_is_bound(ssusb->host_dev))
++		return;
++
++	ret = device_attach(ssusb->host_dev);
++	if (ret <= 0)
++		dev_warn(ssusb->dev, "failed to bind the xHCI: %d\n", ret);
++}
++
++/*
++ * Unbind the xHCI before the ports go to the device controller, as the vendor
++ * kernel removes its host driver. Left bound, it went on sending commands to
++ * the hubs and the devices of a dock that had just been pulled out, got no
++ * answer from the ports it no longer had, and gave the controller up as dead
++ * ("HC died"): no host again until a reboot. Removing it first disconnects
++ * the devices while the ports are still there.
++ */
++void ssusb_host_detach(struct ssusb_mtk *ssusb)
++{
++	if (ssusb->host_dev && device_is_bound(ssusb->host_dev))
++		device_release_driver(ssusb->host_dev);
++}
