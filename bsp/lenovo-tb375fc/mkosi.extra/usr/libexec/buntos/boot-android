@@ -1,0 +1,54 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Debian (ducdx86): chuyển lần khởi động sau sang Android (slot _a).
+# Sửa AOSP bootloader_control ở misc+0x800 (giống slot-keep): slot _a ưu tiên 7, 7 lần thử;
+# slot _b ưu tiên 6 (giữ số lần thử). slot-keep không đụng khi _b không phải ưu tiên cao nhất.
+# Quay lại Linux: từ laptop `fastboot set_active b` (adb reboot bootloader trong Android).
+# Dùng: boot-android [--dry-run | --reboot | --undo]
+set -euo pipefail
+
+misc=${BUNTOS_MISC:-/dev/disk/by-partlabel/misc}
+offset=$((0x800))
+bak=${BUNTOS_BOOTCTRL_BAK:-/var/lib/buntos/bootctrl-before-android.bin}
+mode=${1:-}
+
+die() { echo "boot-android: $*" >&2; exit 1; }
+[[ $EUID -eq 0 ]] || die "cần quyền root (sudo hoặc pkexec)"
+
+emit() { local v; for v in "$@"; do printf "\\x$(printf %02x "$v")"; done; }
+crc32_bytes() { gzip -c | tail -c 8 | head -c 4 | od -An -v -tu1; }
+readctl() { mapfile -t b < <(dd if="$misc" bs=32 count=1 iflag=skip_bytes skip="$offset" 2>/dev/null | od -An -v -tu1 -w1 | tr -d ' '); }
+check() {
+	[[ ${#b[@]} -eq 32 ]] || die "không đọc được bootloader_control"
+	((b[4] == 0x42 && b[5] == 0x43 && b[6] == 0x41 && b[7] == 0x42)) || die "magic không phải BCAB"
+	((b[8] == 1 && b[9] == 2)) || die "phiên bản/số slot lạ"
+	read -r -a crc < <(emit "${b[@]:0:28}" | crc32_bytes)
+	[[ "${crc[*]}" == "${b[28]} ${b[29]} ${b[30]} ${b[31]}" ]] || die "crc32 không khớp"
+}
+show() { printf 'slot a 0x%02x (uu tien %d, thu %d)  slot b 0x%02x (uu tien %d, thu %d)\n' \
+	"${b[12]}" $((b[12] & 15)) $(((b[12] >> 4) & 7)) "${b[14]}" $((b[14] & 15)) $(((b[14] >> 4) & 7)); }
+
+if [[ $mode == --undo ]]; then
+	[[ -f $bak ]] || die "không có bản sao $bak"
+	dd if="$bak" of="$misc" bs=32 count=1 oflag=seek_bytes,dsync seek="$offset" conv=notrunc 2>/dev/null
+	readctl; check; echo "boot-android: đã trả lại như cũ"; show; exit 0
+fi
+
+readctl; check
+echo "Hiện tại:"; show
+b[12]=$(((b[12] & 0x80) | 0x70 | 7))
+b[14]=$(((b[14] & 0xf0) | 6))
+read -r -a crc < <(emit "${b[@]:0:28}" | crc32_bytes)
+echo "Sau khi đổi:"; show
+if [[ $mode == --dry-run ]]; then echo "(dry-run: không ghi)"; exit 0; fi
+
+mkdir -p "${bak%/*}"
+dd if="$misc" of="$bak" bs=32 count=1 iflag=skip_bytes skip="$offset" 2>/dev/null
+tmp=$(mktemp); trap 'rm -f "$tmp"' EXIT
+emit "${b[@]:0:28}" "${crc[@]}" >"$tmp"
+dd if="$tmp" of="$misc" bs=32 count=1 oflag=seek_bytes,dsync seek="$offset" conv=notrunc 2>/dev/null
+new=$(dd if="$misc" bs=32 count=1 iflag=skip_bytes skip="$offset" 2>/dev/null | od -An -v -tu1)
+[[ "$(echo $new)" == "$(od -An -v -tu1 "$tmp" | xargs)" ]] || die "đọc lại không khớp! chạy: boot-android --undo"
+echo "boot-android: lần khởi động sau sẽ vào Android. Hoàn tác trước khi reboot: boot-android --undo"
+if [[ $mode == --reboot ]]; then systemctl reboot; fi
+exit 0

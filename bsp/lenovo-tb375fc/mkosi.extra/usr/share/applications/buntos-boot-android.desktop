@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Khởi động sang Android
+Comment=Khởi động lại vào Android (slot a). Quay lại Linux: fastboot set_active b
+Exec=pkexec /usr/libexec/buntos/boot-android --reboot
+Icon=system-reboot
+Terminal=false
+Categories=System;
