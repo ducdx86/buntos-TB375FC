@@ -169,7 +169,9 @@
 			reg = <0x700>;
 			enable-method = "psci";
 			performance-domains = <&performance 2>;
-			capacity-dmips-mhz = <1024>;
+			/* Same Cortex-A715 core as cpu4-6: with 1024 the 3.35 GHz prime core
+			 * scaled below the 3.2 GHz cores, so EAS never preferred it. */
+			capacity-dmips-mhz = <1080>;
 			#cooling-cells = <2>;
 			cpu-idle-states = <&cpu_off_b &cluster_off_b &s2idle_sys>;
 		};
