@@ -38,17 +38,31 @@ cpp -nostdinc -I "$private" -I "$T/arch/arm64/boot/dts/mediatek" -I "$T/arch/arm
 # switch_root and reaches the real root), no ignore_loglevel and no state dump. buntos.usbdebug stays: the
 # USB serial shell on the real root is a systemd service, which /etc/buntos/no-usbdebug turns off
 [ -z "${TEST_DAILY:-}" ] || sed -i -E 's/ (ignore_loglevel|buntos\.telnet=1|buntos\.dump=1)//g' "$W/test.pre.dts"
-dtc -q -I dts -O dtb -i "$T/arch/arm64/boot/dts/mediatek" -o "$W/test.dtb" "$W/test.pre.dts"
+# Changed 2026-12-11 (Debian): TEST_EFI=1 also makes the kernel start from the UEFI boot manager
+# (ducdx86/tb375fc-boot-manager). EFI runtime stays off; -p leaves room for the EFI properties.
+efi_pad=
+if [ -n "${TEST_EFI:-}" ]; then
+	sed -i 's/bootargs = "/bootargs = "efi=noruntime efi=novamap /' "$W/test.pre.dts"
+	efi_pad="-p 4096"
+fi
+dtc -q -I dts -O dtb $efi_pad -i "$T/arch/arm64/boot/dts/mediatek" -o "$W/test.dtb" "$W/test.pre.dts"
 fdtget -t s "$W/test.dtb" /chosen bootargs
 if ! fdtget -p "$W/test.dtb" /chosen | grep -qx 'atag,devinfo'; then
 	echo "멈춤: 시험 장치 트리에 퓨즈 사본이 없다" >&2
 	exit 1
 fi
 python3 -I "$here/builtin-dtb.py" "$T" "$W/test.dtb"
+[ -z "${TEST_EFI:-}" ] || python3 -I "$here/../efi-kernel/efi-handoff.py" "$T"
 "$T/scripts/config" --file "$O/.config" --set-str INITRAMFS_SOURCE "$B/images/initramfs.cpio.lz4" -e RD_LZ4
 touch "$T/arch/arm64/kernel/tb375fc-dtb.S"
 make -C "$T" O="$O" ARCH=arm64 LOCALVERSION= olddefconfig >/dev/null
 make -C "$T" O="$O" ARCH=arm64 LOCALVERSION= -j"$(nproc)" Image 2>&1 | grep -E 'error|warning: .*(setup|tb375fc)|OBJCOPY' | tail -n 4
 bsp/lenovo-tb375fc/boot/mkimages.sh --kernel "$K/Image" --dtb "$W/test.dtb" --initramfs "$B/images/initramfs.cpio.lz4" --out "$W/images" | tail -n 1
 cp "$W/images/boot.img" "$W/test.dtb" "$dest/"
+if [ -n "${TEST_EFI:-}" ]; then
+	# An EFI-stub Image starts with "MZ"; GRUB loads this copy from /boot/tb375fc on ext4
+	[ "$(head -c 2 "$K/Image")" = MZ ] || { echo "stop: Image has no EFI stub" >&2; exit 1; }
+	cp "$K/Image" "$dest/Image-efi"
+	sha256sum "$dest/Image-efi"
+fi
 sha256sum "$dest/boot.img"

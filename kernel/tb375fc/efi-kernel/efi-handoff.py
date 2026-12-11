@@ -10,9 +10,7 @@ t = sys.argv[1]
 p = t + '/arch/arm64/kernel/setup.c'
 s = open(p).read()
 
-helper = '''extern char __tb375fc_dtb[];
-
-/*
+helper = '''/*
  * Keep the built-in Lenovo tree while retaining the parameters supplied by
  * the EFI stub. The boot manager marks its tree with tb375fc,uefi-trial.
  */
@@ -51,36 +49,17 @@ static void __init tb375fc_efi_handoff(const void *incoming, void *board)
 	pr_info("TB375FC: accepted EFI handoff with native DT\\n");
 }
 
-static void __init setup_machine_fdt(phys_addr_t dt_phys)
-{
-	int size = 0;
-	void *dt_virt = (void *)__tb375fc_dtb;
-	const char *name;
-
-	tb375fc_efi_handoff(dt_phys ? fixmap_remap_fdt(dt_phys, &size, PAGE_KERNEL) : NULL,
-			    dt_virt);
-
-	/* Test kernel: ignore the bootloader's tree and use the built-in one */
-	dt_phys = __pa_symbol(__tb375fc_dtb);
 '''
-old = '''extern const char __tb375fc_dtb[];
-
-static void __init setup_machine_fdt(phys_addr_t dt_phys)
-{
-	int size = 0;
-	void *dt_virt = (void *)__tb375fc_dtb;
-	const char *name;
-
-	/* Test kernel: ignore the bootloader's tree and use the built-in one */
-	dt_phys = __pa_symbol(__tb375fc_dtb);
-'''
-assert s.count(old) == 1, 'run test-kernel/builtin-dtb.py first'
-s = s.replace(old, helper)
+anchor = 'static void __init setup_machine_fdt(phys_addr_t dt_phys)\n'
+call_old = '\t/* Read why the bootloader started before its tree is dropped */\n\ttb375fc_lk_boot_info(dt_phys);\n'
+call_new = ('\t/* Changed 2026-12-11 (Debian): take the EFI parameters when the boot manager started us */\n'
+            '\tif (dt_phys) {\n\t\tint efi_size = 0;\n\t\ttb375fc_efi_handoff(fixmap_remap_fdt(dt_phys, &efi_size, PAGE_KERNEL),\n'
+            '\t\t\t\t    (void *)__tb375fc_dtb);\n\t}\n' + call_old)
+assert s.count(anchor) == 1 and s.count(call_old) == 1, 'run test-kernel/builtin-dtb.py first'
+s = s.replace(anchor, helper + anchor).replace(call_old, call_new)
 if '#include <linux/libfdt.h>' not in s:
     s = s.replace('#include <linux/of_fdt.h>', '#include <linux/of_fdt.h>\n#include <linux/libfdt.h>', 1)
-assert '#include <linux/libfdt.h>' in s
 open(p, 'w').write(s)
-
 # The built-in tree must be writable and have room for the new properties.
 d = t + '/arch/arm64/kernel/tb375fc-dtb.S'
 ds = open(d).read()
