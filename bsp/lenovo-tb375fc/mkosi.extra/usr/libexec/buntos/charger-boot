@@ -1,0 +1,27 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 buntOS contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Debian: a tablet switched off with a charger in powers itself on in power-off charging mode
+# (LK boot mode 8 or 9, buntos.lk_bootmode= on the command line). LK then loads no Wi-Fi or
+# Bluetooth firmware, so the kernel turns those devices off. There is no charging screen in
+# the Debian image, so restart once into a normal boot instead. A marker in /var/lib keeps it
+# from looping: no second restart within 10 minutes.
+set -u
+mode=$(sed -n 's/.*buntos\.lk_bootmode=\([0-9]*\).*/\1/p' /proc/cmdline)
+case $mode in
+8 | 9) ;;
+*) exit 0 ;;
+esac
+mark=/var/lib/buntos/charger-boot-restart
+now=$(date +%s)
+last=$(cat "$mark" 2>/dev/null || echo 0)
+if [ $((now - last)) -lt 600 ] && [ "$last" -le "$now" ]; then
+	echo "charger-boot: power-off charging boot again within 10 minutes, staying up without Wi-Fi/Bluetooth" >&2
+	exit 0
+fi
+mkdir -p /var/lib/buntos
+echo "$now" >"$mark"
+sync
+echo "charger-boot: power-off charging boot (mode $mode), restarting into a normal boot" >&2
+exec systemctl reboot

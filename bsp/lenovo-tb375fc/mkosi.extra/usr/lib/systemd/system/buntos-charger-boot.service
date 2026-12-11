@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 buntOS contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Restart once when LK started the tablet in power-off charging mode (/usr/libexec/buntos/charger-boot)
+[Unit]
+Description=Restart a power-off charging boot into a normal boot
+ConditionKernelCommandLine=|buntos.lk_bootmode=8
+ConditionKernelCommandLine=|buntos.lk_bootmode=9
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/buntos/charger-boot
+
+[Install]
+WantedBy=multi-user.target

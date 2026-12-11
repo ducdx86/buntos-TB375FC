@@ -366,3 +366,5 @@
 0270-drm-mediatek-mtk_dp-bring-the-MT6897-PHY-up-again-at-each-link-rate.patch
 0271-usb-mtu3-unbind-the-xHCI-before-the-ports-go-to-the-device-controller.patch
 0272-regulator-tps65132-write-the-voltage-again-after-each-enable.patch
+0273-phy-mediatek-xsphy-set-the-U2-HS-disconnect-threshold-from-the-device-tree.patch
+0274-Input-mt6779-keypad-report-the-keys-held-at-probe.patch

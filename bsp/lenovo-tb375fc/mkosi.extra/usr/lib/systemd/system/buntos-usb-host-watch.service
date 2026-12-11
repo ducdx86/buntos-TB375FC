@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 buntOS contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# USB 호스트 컨트롤러가 새 장치를 거듭 거절하면 다시 붙인다 (/usr/libexec/buntos/usb-host-watch)
+[Unit]
+Description=Bind the USB host controller again when it keeps rejecting new devices
+After=systemd-journald.service
+ConditionPathExists=/sys/bus/platform/drivers/xhci-mtk
+
+[Service]
+ExecStart=/usr/libexec/buntos/usb-host-watch
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

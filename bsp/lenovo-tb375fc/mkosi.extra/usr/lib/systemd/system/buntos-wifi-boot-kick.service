@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: 2026 buntOS contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# 부팅 75초 뒤에도 wlan0에 IPv4 주소가 없으면 Wi-Fi 드라이버(mt7921soc)와 Bluetooth 드라이버(btmtkbeif)를 내렸다가
+# 다시 올린다(wifi-boot-kick). 부팅 때 Wi-Fi가 "authentication … timed out"을 되풀이하며 붙지 못하는 일이 있다
+# (2026-12-06~09에 부팅 22번 가운데 3번). 세 번 모두 다시 올린 뒤 86초쯤 붙었다. Wi-Fi로만 붙을 때 원격 접속이 이것에 기댄다.
+# 2026-12-06 DP 시험 때 기기에 손으로 넣은 dp-test-wifi-kick.service를 2026-12-10에 이미지로 옮겼다. 하는 일과 때는 같다.
+# Wi-Fi를 쓰지 않는 부팅(저장된 망이 없거나 꺼 둠)에서도 한 번 다시 올린다.
+#
+# 끄지 말 것(disable·mask·삭제 금지, 2026-12-10 사용자 결정). Type=exec 등으로 바꾸지도 말 것.
+# oneshot이라 multi-user.target이 이것을 75초 남짓 기다린다. 문제가 아니다: 이 유닛과 대상들에 시간 초과가 없고,
+# 로그인 화면과 디코더는 이것을 기다리지 않는다. buntos-slot-keep.service가 그 뒤에 돌아 78초쯤을 버틴 부팅만
+# 좋은 부팅으로 세는 것은 오히려 안전한 쪽이다. 근본 원인(부팅 때 Wi-Fi 인증 시간 초과)을 고치면 그때 다시 정한다.
+#
+# 바뀐 곳(2026-12-10): ExecStart의 셸 한 줄을 wifi-boot-kick으로 옮겼다. 손으로 넣었던 것은 btmtkbeif만 다시 올려
+# Bluetooth 어댑터가 주소 없이 남았다. 이제 buntos-bluetooth.service를 다시 시작해 주소까지 넣는다
+[Unit]
+Description=Reload the Wi-Fi driver if Wi-Fi has no address 75 s after boot
+After=network.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/buntos/wifi-boot-kick
+
+[Install]
+WantedBy=multi-user.target

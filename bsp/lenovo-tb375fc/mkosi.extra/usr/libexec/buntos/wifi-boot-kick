@@ -1,0 +1,63 @@
+#!/bin/bash
+# SPDX-FileCopyrightText: 2026 buntOS contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# 부팅 75초 뒤에도 wlan0에 IPv4 주소가 없으면 Wi-Fi 드라이버(mt7921soc)와 Bluetooth 드라이버(btmtkbeif)를 내렸다가
+# 다시 올린다. buntos-wifi-boot-kick.service가 부른다. 까닭과 끄지 않는다는 결정은 그 유닛의 주석에 있다.
+# 둘을 함께 내리는 것은 connsys를 내렸다 올려야 돌아오기 때문이다(bringup-checklist.md, rmmod btmtkbeif 표).
+#
+# 바뀐 곳(2026-12-10): 기기에 손으로 넣었던 dp-test-wifi-kick.service는 Bluetooth를 `modprobe btmtkbeif`로만 다시
+# 올렸다. 이 칩은 주소를 시스템에서 받아야 해서, 그러면 어댑터가 주소 없이 설정 전(unconfigured)으로 남아 재부팅
+# 전까지 Bluetooth를 쓸 수 없다. 주소는 bluetooth-up만 넣으므로 buntos-bluetooth.service를 다시 시작한다.
+#
+# 시험용으로 BUNTOS_WIFI_KICK_SYS·BUSYBOX·MODPROBE·SYSTEMCTL·SLEEP로 경로와 명령을 바꿀 수 있다(bsp/lenovo-tb375fc/wifi/test.sh).
+set -u
+
+SYS=${BUNTOS_WIFI_KICK_SYS:-/sys}
+BUSYBOX=${BUNTOS_WIFI_KICK_BUSYBOX:-busybox}
+MODPROBE=${BUNTOS_WIFI_KICK_MODPROBE:-modprobe}
+SYSTEMCTL=${BUNTOS_WIFI_KICK_SYSTEMCTL:-systemctl}
+SLEEP=${BUNTOS_WIFI_KICK_SLEEP:-sleep}
+
+WAIT=75
+BT_UNIT=buntos-bluetooth.service
+
+# iproute2는 이미지에 없다. 기기에는 tailscale이 끌어와 있을 뿐이라 busybox의 ip를 쓴다.
+# ip가 없으면 늘 주소가 없는 것으로 보여 부팅마다 다시 올리게 된다
+has_address() {
+	"$BUSYBOX" ip -4 addr show wlan0 2>/dev/null | grep -q '^ *inet '
+}
+
+"$SLEEP" "$WAIT"
+has_address && exit 0
+
+echo "wifi-boot-kick: no IPv4 address on wlan0 $WAIT s after boot, reloading mt7921soc and btmtkbeif" >&2
+status=0
+bt_was_loaded=no
+[ -d "$SYS/module/btmtkbeif" ] && bt_was_loaded=yes
+
+"$MODPROBE" -r btmtkbeif mt7921soc || echo "wifi-boot-kick: could not unload the drivers" >&2
+"$SLEEP" 2
+if ! "$MODPROBE" mt7921soc; then
+	echo "wifi-boot-kick: could not load mt7921soc" >&2
+	status=1
+fi
+
+# bluetooth-up이 이번 부팅에 돌았으면(끝났거나 실패했거나) 다시 돌려 드라이버를 올리고 주소를 넣는다.
+# 돌지 않은 부팅(꺼 두었거나 막아 둠)에서는 드라이버가 올라와 있던 때만 그 상태로 되돌린다
+bt_state=$("$SYSTEMCTL" is-active "$BT_UNIT" 2>/dev/null)
+case $bt_state in
+active | failed)
+	if ! "$SYSTEMCTL" restart "$BT_UNIT"; then
+		echo "wifi-boot-kick: could not restart $BT_UNIT" >&2
+		status=1
+	fi
+	;;
+*)
+	if [ "$bt_was_loaded" = yes ] && ! "$MODPROBE" btmtkbeif; then
+		echo "wifi-boot-kick: could not load btmtkbeif" >&2
+		status=1
+	fi
+	;;
+esac
+exit "$status"

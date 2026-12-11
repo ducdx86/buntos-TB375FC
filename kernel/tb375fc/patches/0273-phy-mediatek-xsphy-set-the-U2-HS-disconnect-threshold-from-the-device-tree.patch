@@ -1,0 +1,77 @@
+From: buntOS contributors
+Subject: [PATCH] phy: mediatek: xsphy: set the U2 HS disconnect threshold from the device tree
+
+The T-PHY driver takes mediatek,discth for its USB2 ports. The XS-PHY
+has the same field in USBPHYACR6 but no way to set it, so the port runs
+at the reset value 4. The stock MT6897 device tree of the Lenovo TB375FC
+sets 9.
+
+At 4 the host port of the tablet saw a USB dock's high-speed hub
+disconnect twice in a day, each time within 70 ms of the four speaker
+amplifiers starting, while the SuperSpeed side of the same dock stayed
+connected. Take mediatek,discth for XS-PHY USB2 ports too, as the T-PHY
+does.
+
+---
+diff --git a/Documentation/devicetree/bindings/phy/mediatek,xsphy.yaml b/Documentation/devicetree/bindings/phy/mediatek,xsphy.yaml
+--- a/Documentation/devicetree/bindings/phy/mediatek,xsphy.yaml
++++ b/Documentation/devicetree/bindings/phy/mediatek,xsphy.yaml
+@@ -130,6 +130,13 @@
+         minimum: 1
+         maximum: 7
+ 
++      mediatek,discth:
++        description:
++          The selection of disconnect threshold (U2 phy)
++        $ref: /schemas/types.yaml#/definitions/uint32
++        minimum: 1
++        maximum: 15
++
+       mediatek,efuse-intr:
+         description:
+           The selection of Internal Resistor (U2/U3 phy)
+diff --git a/drivers/phy/mediatek/phy-mtk-xsphy.c b/drivers/phy/mediatek/phy-mtk-xsphy.c
+--- a/drivers/phy/mediatek/phy-mtk-xsphy.c
++++ b/drivers/phy/mediatek/phy-mtk-xsphy.c
+@@ -61,6 +61,7 @@
+ #define XSP_USBPHYACR6		((SSUSB_SIFSLV_U2PHY_COM) + 0x018)
+ #define P2A6_RG_BC11_SW_EN	BIT(23)
+ #define P2A6_RG_OTG_VBUSCMP_EN	BIT(20)
++#define P2A6_RG_U2_DISCTH		GENMASK(7, 4)
+ 
+ #define XSP_U2PHYDTM0		((SSUSB_SIFSLV_U2PHY_COM) + 0x068)
+ #define P2D_FORCE_DATAIN	BIT(23)
+@@ -115,6 +116,8 @@
+ 	int eye_src;
+ 	int eye_vrt;
+ 	int eye_term;
++	/* u2 HS disconnect threshold */
++	int discth;
+ };
+ 
+ struct mtk_xsphy {
+@@ -269,9 +272,11 @@
+ 					 &inst->eye_vrt);
+ 		device_property_read_u32(dev, "mediatek,eye-term",
+ 					 &inst->eye_term);
+-		dev_dbg(dev, "intr:%d, src:%d, vrt:%d, term:%d\n",
++		device_property_read_u32(dev, "mediatek,discth",
++					 &inst->discth);
++		dev_dbg(dev, "intr:%d, src:%d, vrt:%d, term:%d, discth:%d\n",
+ 			inst->efuse_intr, inst->eye_src,
+-			inst->eye_vrt, inst->eye_term);
++			inst->eye_vrt, inst->eye_term, inst->discth);
+ 		break;
+ 	case PHY_TYPE_USB3:
+ 		device_property_read_u32(dev, "mediatek,efuse-intr",
+@@ -314,6 +319,10 @@
+ 	if (inst->eye_term)
+ 		mtk_phy_update_field(pbase + XSP_USBPHYACR1, P2A1_RG_TERM_SEL,
+ 				     inst->eye_term);
++
++	if (inst->discth)
++		mtk_phy_update_field(pbase + XSP_USBPHYACR6, P2A6_RG_U2_DISCTH,
++				     inst->discth);
+ }
+ 
+ static void u3_phy_props_set(struct mtk_xsphy *xsphy,

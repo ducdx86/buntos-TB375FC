@@ -1,0 +1,41 @@
+From: buntOS contributors
+Subject: [PATCH] Input: mt6779-keypad: report the keys held at probe
+
+The controller interrupts only when the key state changes, and the driver
+starts with every key taken as released. A key that is already down when
+the driver probes is therefore not reported until it is let go, and
+EVIOCGKEY shows it as up.
+
+Boot menus look for exactly such a key. On the Lenovo TB375FC the volume
+down key, the only key on this keypad, is held from power on to ask for
+the recovery menu; the keypad probes about two seconds into the kernel
+and the menu found the key up on every try.
+
+Read the state once after the input device is registered, through the
+interrupt handler so the same path reports it, with the interrupt off so
+that the thread cannot run at the same time.
+---
+ drivers/input/keyboard/mt6779-keypad.c | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/drivers/input/keyboard/mt6779-keypad.c b/drivers/input/keyboard/mt6779-keypad.c
+--- a/drivers/input/keyboard/mt6779-keypad.c
++++ b/drivers/input/keyboard/mt6779-keypad.c
+@@ -231,6 +231,17 @@
+ 		return error;
+ 	}
+ 
++	/*
++	 * The controller interrupts only on a change and keymap_state starts
++	 * as all released, so a key held since power on would not be seen
++	 * until it is let go. Boot menus look for exactly such a key. Read
++	 * the state once now, with the interrupt off so that the thread does
++	 * not run at the same time.
++	 */
++	disable_irq(irq);
++	mt6779_keypad_irq_handler(irq, keypad);
++	enable_irq(irq);
++
+ 	error = device_init_wakeup(&pdev->dev, wakeup);
+ 	if (error)
+ 		dev_warn(&pdev->dev, "device_init_wakeup() failed: %d\n",

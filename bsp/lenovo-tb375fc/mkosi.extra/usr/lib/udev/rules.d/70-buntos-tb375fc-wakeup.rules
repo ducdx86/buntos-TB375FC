@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 buntOS contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# TB375FC: 잠자기에서 깨우는 것은 전원 키뿐이다 (2026-11-19 사람이 결정).
+#
+# 키보드 커버를 붙인 채 노트북처럼 닫아 가방에 넣으면 키가 눌려 잠자기가 풀리고 화면이 켜졌다. 덮개 스위치도 깨우기
+# 원인이라, 잠든 뒤에 덮개를 닫아도 깨어났다. 그래서 키보드와 덮개는 깨우지 않게 하고, 잠들고 깨는 것은 전원 키로만
+# 한다. 덮개는 잠자기와 상관이 없다: 닫아도 잠들지 않는다(logind.conf.d/50-tb375fc.conf).
+#
+# - 키보드 커버(oneplus-pogo-kbd): power/wakeup이 꺼져 있으면 드라이버가 깨우기 선(GPIO40)과 떼고 붙이는 인터럽트
+#   (GPIO26)를 깨우기 원인으로 걸지 않는다(패치 0033·0034의 pogo_suspend).
+# - 덮개 스위치(gpio-keys의 switch-lid): 이 보드의 gpio-keys에는 덮개 스위치 하나뿐이다. 꺼져 있으면 드라이버가 그
+#   인터럽트를 깨우기 원인으로 걸지 않는다.
+# - 전원 키(mt6363-keys)는 건드리지 않는다. 충전기가 꽂힌 잠자기의 RTC 알람(charge-sleep)도 그대로다: 화면 없이 충전만
+#   다시 보고 잠든다.
+# - 장치 트리의 wakeup-source는 그대로 둔다. 깨울 수 있다는 것은 하드웨어의 사실이고, 깨우지 않는 것은 이 규칙의 정책이다.
+# - power/wakeup은 드라이버가 붙은 뒤에 생긴다. udev가 뜨기 전에 붙은 장치는 add(DRIVER가 이미 있다)에서, 뒤에 붙는
+#   장치는 bind에서 걸린다.
+# 바뀐 곳(2026-12-10): 기기에는 2026-11-19부터 손으로 넣어 두었던 이 규칙을 이미지에도 넣는다(내용은 그때와 같다).
+ACTION=="add|bind", SUBSYSTEM=="serial", DRIVER=="oneplus-pogo-kbd", ATTR{power/wakeup}="disabled"
+ACTION=="add|bind", SUBSYSTEM=="platform", DRIVER=="gpio-keys", ATTR{power/wakeup}="disabled"
