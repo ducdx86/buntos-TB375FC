@@ -40,6 +40,12 @@ the ExecStart of systemd-suspend.service:
   does not count time asleep. While that service runs, every third check here has it
   look once.
 
+- The panel's brightness is 0 for the whole job and comes back at its end. The panel
+  is switched on again by the kernel at every resume, and a desktop that does not turn
+  its outputs off before a suspend (KDE Plasma) had the screen light up for a moment at
+  each short wake (2026-12-13). GNOME blanks first, so it never showed there. The value
+  is kept in /run so that a job that was stopped gives it back the next time.
+
 Without a charger, the RTC alarm or the driver parameter it is one plain systemd-sleep,
 guarded the same way.
 
@@ -108,6 +114,9 @@ CLICK_SETTLE_S = 0.2
 NOTE = "/run/buntos-sleep-keys/keys"
 NOTE_MAX_AGE_S = 30
 SUSPEND_STATS = "/sys/power/suspend_stats"
+BACKLIGHT = "/sys/class/backlight"
+# The brightness of each backlight while the job runs ({path: value})
+DARK_SAVED = "/run/buntos/charge-sleep-backlight"
 SLEEP_SIGNAL = ("type='signal',sender='org.freedesktop.login1',"
                 "path='/org/freedesktop/login1',"
                 "interface='org.freedesktop.login1.Manager',member='PrepareForSleep'")
@@ -506,6 +515,54 @@ def watch(keys):
             guard()
 
 
+def dark():
+    """Turns the panel's brightness to 0 for the job, keeping what it was"""
+    if os.path.exists(DARK_SAVED):
+        light()
+    saved = {}
+    try:
+        names = sorted(os.listdir(BACKLIGHT))
+    except OSError:
+        names = []
+    for name in names:
+        path = os.path.join(BACKLIGHT, name, "brightness")
+        value = read(path)
+        if value.isdigit() and int(value) > 0:
+            saved[path] = value
+    if not saved:
+        return
+    try:
+        os.makedirs(os.path.dirname(DARK_SAVED), exist_ok=True)
+        with open(DARK_SAVED, "w") as f:
+            json.dump(saved, f)
+    except OSError as e:
+        log(f"backlight: not saved ({e.strerror}), left as it is")
+        return
+    for path in saved:
+        write(path, 0)
+
+
+def light():
+    """Gives the panel back the brightness dark() kept"""
+    try:
+        with open(DARK_SAVED) as f:
+            saved = json.load(f)
+    except (OSError, ValueError):
+        return
+    for path, value in saved.items():
+        # Something else (the desktop) set a brightness meanwhile: leave that
+        if read(path) == "0":
+            write(path, value)
+    try:
+        os.unlink(DARK_SAVED)
+    except OSError:
+        pass
+
+
+def stopped(signum, frame):
+    raise SystemExit(1)
+
+
 def gadget_back():
     """Ends the hold of the USB gadget and binds it again if the hook took it off"""
     try:
@@ -524,6 +581,9 @@ def gadget_back():
 def main():
     if sys.argv[1:] == ["mark"]:
         return mark()
+    signal.signal(signal.SIGTERM, stopped)
+    # A job that was stopped left the panel dark
+    light()
     noted = noted_keys()
     keys = noted if noted is not None else key_count()
     if noted is not None and key_count() != noted:
@@ -543,11 +603,13 @@ def main():
         why = "error"
         try:
             write(GADGET_HOLD, "1")
+            dark()
             why = watch(keys)
             if why == "key":
                 why += " (" + let_go(fds) + ")"
         finally:
             disarm()
+            light()
             gadget_back()
             log(f"end: {why}, " + state())
         return 0
