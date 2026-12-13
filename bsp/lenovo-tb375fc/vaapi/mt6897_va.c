@@ -19,8 +19,18 @@
  * one-byte frame that shows it. That frame changes nothing in the state of a
  * VP9 decoder.
  *
+ * H.264 comes from the application as parsed parameters and bare slice NAL
+ * units, while the decoder wants the whole stream. The sequence and picture
+ * parameter sets are therefore written again from the picture parameters and
+ * sent ahead of the slices of every picture, each with a start code. Frames of
+ * H.264 come out in display order, so a frame with a later number does not mean
+ * that an earlier picture was lost. Field pictures, pic_order_cnt_type 1, other
+ * than 8 bit 4:2:0 and scaling lists that are not flat are refused: the
+ * application then decodes in software.
+ *
  * The structure follows vaapi-mtk-vcp of the MT6895-Mainline project (MIT),
- * which does the same for the sibling SoC and its own kernel driver.
+ * which does the same for the sibling SoC and its own kernel driver. The
+ * writing of the parameter sets follows its va_mtkvcp_ps.c.
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -57,6 +67,8 @@
 #define N_OUT		6	/* buffers for the stream */
 #define N_CAP		32	/* buffers for frames, at most */
 #define N_CAP_FIRST	4	/* more are made when pictures wait for one */
+#define N_SLICE		128	/* H.264 slices in one picture, at most */
+#define N_PPS		8	/* picture parameter sets one picture refers to, at most */
 
 #define ID_CONFIG	0x01000000u
 #define ID_CONTEXT	0x02000000u
@@ -75,6 +87,16 @@ struct config {
 	bool used;
 	VAProfile profile;
 };
+
+static bool is_h264(VAProfile p)
+{
+	return p == VAProfileH264ConstrainedBaseline || p == VAProfileH264Main || p == VAProfileH264High;
+}
+
+static bool profile_ok(VAProfile p)
+{
+	return p == VAProfileVP9Profile0 || is_h264(p);
+}
 
 struct surface {
 	bool used;
@@ -119,6 +141,13 @@ struct context {
 	uint8_t *au;
 	size_t au_len, au_cap;
 	bool failed;
+	VAProfile profile;
+	/* H.264: what the picture being put together brought along */
+	VAPictureParameterBufferH264 h264_pic;
+	bool h264_pic_ok, h264_slice_ok, h264_ref_set, h264_refused;
+	unsigned int h264_ref_l0, h264_ref_l1;
+	size_t slice_off[N_SLICE];
+	int nslices;
 };
 
 struct driver {
@@ -368,8 +397,8 @@ static void frame_done(struct driver *d, struct context *c, int ci, int i, uint6
 			continue;
 		if (s->cookie == cookie)
 			hit = s;
-		else if (s->cookie < cookie)
-			s->state = S_FAILED;	/* frames come in order: this one was skipped */
+		else if (s->cookie < cookie && !is_h264(c->profile))
+			s->state = S_FAILED;	/* VP9 frames come in order: this one was skipped */
 	}
 	if (!hit || bad) {
 		if (hit)
@@ -575,6 +604,7 @@ static VAStatus context_open(struct driver *d, struct context *c)
 	};
 	struct v4l2_event_subscription sub = { .type = V4L2_EVENT_SOURCE_CHANGE };
 	int type = V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE;
+	uint32_t fourcc = is_h264(c->profile) ? V4L2_PIX_FMT_H264 : V4L2_PIX_FMT_VP9;
 	unsigned int i;
 
 	c->fd = open(d->node, O_RDWR | O_NONBLOCK | O_CLOEXEC);
@@ -582,13 +612,13 @@ static VAStatus context_open(struct driver *d, struct context *c)
 		dbg("%s: %s", d->node, strerror(errno));
 		return errno == EBUSY ? VA_STATUS_ERROR_HW_BUSY : VA_STATUS_ERROR_OPERATION_FAILED;
 	}
-	f.fmt.pix_mp.pixelformat = V4L2_PIX_FMT_VP9;
+	f.fmt.pix_mp.pixelformat = fourcc;
 	f.fmt.pix_mp.width = c->width;
 	f.fmt.pix_mp.height = c->height;
 	f.fmt.pix_mp.num_planes = 1;
 	/* A key frame has to fit: the decoder keeps this between one and eight megabytes */
 	f.fmt.pix_mp.plane_fmt[0].sizeimage = (uint32_t)c->width * c->height;
-	if (xioctl(c->fd, VIDIOC_S_FMT, &f) < 0 || f.fmt.pix_mp.pixelformat != V4L2_PIX_FMT_VP9 ||
+	if (xioctl(c->fd, VIDIOC_S_FMT, &f) < 0 || f.fmt.pix_mp.pixelformat != fourcc ||
 	    xioctl(c->fd, VIDIOC_REQBUFS, &rb) < 0 || rb.count < 2 ||
 	    xioctl(c->fd, VIDIOC_SUBSCRIBE_EVENT, &sub) < 0)
 		goto fail;
@@ -711,20 +741,397 @@ static int vp9_parse(const uint8_t *p, size_t len, struct vp9_head *h)
 #undef BITS
 }
 
+/* H.264: the stream the decoder wants, from what the application gives */
+
+struct bitw {
+	uint8_t buf[256];
+	size_t len;
+	uint32_t cur;
+	int nbits;
+	bool over;
+};
+
+static void bw_bits(struct bitw *w, uint32_t v, int n)
+{
+	while (n-- > 0) {
+		w->cur = w->cur << 1 | ((v >> n) & 1);
+		if (++w->nbits < 8)
+			continue;
+		if (w->len < sizeof(w->buf))
+			w->buf[w->len++] = w->cur;
+		else
+			w->over = true;
+		w->cur = 0;
+		w->nbits = 0;
+	}
+}
+
+static void bw_ue(struct bitw *w, uint32_t v)
+{
+	uint32_t c = v + 1;
+	int n = 32 - __builtin_clz(c);
+
+	bw_bits(w, 0, n - 1);
+	bw_bits(w, c, n);
+}
+
+static void bw_se(struct bitw *w, int32_t v)
+{
+	bw_ue(w, v > 0 ? (uint32_t)(2 * v - 1) : (uint32_t)(-2 * v));
+}
+
+/* The NAL unit with its start code, the trailing bits and emulation prevention */
+static int bw_nal(struct bitw *w, uint8_t header, uint8_t *out, size_t cap)
+{
+	size_t i, o = 0;
+	int zeros = 0;
+
+	bw_bits(w, 1, 1);
+	while (w->nbits)
+		bw_bits(w, 0, 1);
+	if (w->over || cap < 5 + w->len * 3 / 2)
+		return -1;
+	out[o++] = 0;
+	out[o++] = 0;
+	out[o++] = 0;
+	out[o++] = 1;
+	out[o++] = header;
+	for (i = 0; i < w->len; i++) {
+		if (zeros >= 2 && w->buf[i] <= 3) {
+			out[o++] = 3;
+			zeros = 0;
+		}
+		out[o++] = w->buf[i];
+		zeros = w->buf[i] ? 0 : zeros + 1;
+	}
+	return o;
+}
+
+struct bitr {
+	const uint8_t *p;
+	size_t len, pos;
+};
+
+static uint32_t br_bits(struct bitr *r, int n)
+{
+	uint32_t v = 0;
+
+	while (n-- > 0) {
+		v <<= 1;
+		if (r->pos / 8 < r->len)
+			v |= (r->p[r->pos / 8] >> (7 - r->pos % 8)) & 1;
+		r->pos++;
+	}
+	return v;
+}
+
+static uint32_t br_ue(struct bitr *r)
+{
+	int zeros = 0;
+
+	while (!br_bits(r, 1) && zeros < 32)
+		zeros++;
+	return zeros ? (1u << zeros) - 1 + br_bits(r, zeros) : 0;
+}
+
+/* The level a picture of this size fits in, and the frames its picture buffer holds */
+static void h264_level(int w, int h, int *level, unsigned int *max_dpb)
+{
+	static const struct { unsigned int area; int level; unsigned int dpb_mbs; } t[] = {
+		{ 640 * 480, 30, 8100 }, { 1280 * 720, 31, 18000 }, { 1920 * 1088, 40, 32768 },
+		{ 2560 * 1600, 42, 34816 }, { ~0u, 51, 184320 },
+	};
+	unsigned int area = (unsigned int)w * h, mbs = ((w + 15) / 16) * ((h + 15) / 16), i;
+
+	for (i = 0; area > t[i].area; i++)
+		;
+	*level = t[i].level;
+	*max_dpb = mbs ? t[i].dpb_mbs / mbs : 1;
+	if (*max_dpb > 16)
+		*max_dpb = 16;
+	if (*max_dpb < 1)
+		*max_dpb = 1;
+}
+
+/*
+ * How many frames the decoder may hold back before it puts one out. The
+ * stream's own value is not among the VA-API parameters. The decoder puts
+ * frames out in display order and holds them until this many wait, while the
+ * application waits for each surface it is about to show: too large a value
+ * leaves both waiting. The number of reference frames is enough for any
+ * reordering of the stream (vaapi-mtk-vcp measured this on the MT6895). A
+ * decoder told 0 puts frames out in the order of decoding and may drop the
+ * ones that come late in display order, as FFmpeg does.
+ * MT6897_VA_H264_REORDER sets another value, for tests.
+ */
+static unsigned int h264_reorder(unsigned int nref, unsigned int max_dpb)
+{
+	const char *e = getenv("MT6897_VA_H264_REORDER");
+	unsigned int v = nref;
+
+	if (e && *e >= '0' && *e <= '9')
+		v = strtoul(e, NULL, 0);
+	return v < max_dpb ? v : max_dpb;
+}
+
+static int h264_sps(const struct context *c, uint8_t *out, size_t cap)
+{
+	const VAPictureParameterBufferH264 *p = &c->h264_pic;
+	struct bitw w = { 0 };
+	int profile_idc = c->profile == VAProfileH264ConstrainedBaseline ? 66 :
+			  c->profile == VAProfileH264Main ? 77 : 100;
+	unsigned int max_dpb, nref = p->num_ref_frames, buffering;
+	int level;
+
+	h264_level(c->width, c->height, &level, &max_dpb);
+	buffering = nref < max_dpb ? nref : max_dpb;
+	if (!buffering)
+		buffering = 1;
+
+	bw_bits(&w, profile_idc, 8);
+	bw_bits(&w, profile_idc == 66 ? 0x40 : 0, 8);	/* constraint_set1 for constrained baseline */
+	bw_bits(&w, level, 8);
+	bw_ue(&w, 0);					/* seq_parameter_set_id */
+	if (profile_idc >= 100) {
+		bw_ue(&w, 1);				/* chroma_format_idc 4:2:0 */
+		bw_ue(&w, 0);				/* bit depths */
+		bw_ue(&w, 0);
+		bw_bits(&w, 0, 1);			/* qpprime_y_zero_transform_bypass */
+		bw_bits(&w, 0, 1);			/* seq_scaling_matrix_present */
+	}
+	bw_ue(&w, p->seq_fields.bits.log2_max_frame_num_minus4);
+	bw_ue(&w, p->seq_fields.bits.pic_order_cnt_type);
+	if (p->seq_fields.bits.pic_order_cnt_type == 0)
+		bw_ue(&w, p->seq_fields.bits.log2_max_pic_order_cnt_lsb_minus4);
+	bw_ue(&w, nref);
+	bw_bits(&w, p->seq_fields.bits.gaps_in_frame_num_value_allowed_flag, 1);
+	bw_ue(&w, p->picture_width_in_mbs_minus1);
+	bw_ue(&w, p->picture_height_in_mbs_minus1);
+	bw_bits(&w, 1, 1);				/* frame_mbs_only: fields are refused */
+	bw_bits(&w, p->seq_fields.bits.direct_8x8_inference_flag, 1);
+	bw_bits(&w, 0, 1);				/* frame_cropping: the application crops */
+	/* The VUI only for what the decoder sizes its picture buffer by */
+	bw_bits(&w, 1, 1);				/* vui_parameters_present */
+	bw_bits(&w, 0, 8);				/* aspect ratio .. pic_struct: none */
+	bw_bits(&w, 1, 1);				/* bitstream_restriction */
+	bw_bits(&w, 1, 1);				/* motion_vectors_over_pic_boundaries */
+	bw_ue(&w, 0);					/* max_bytes_per_pic_denom */
+	bw_ue(&w, 0);					/* max_bits_per_mb_denom */
+	bw_ue(&w, 16);					/* log2_max_mv_length_horizontal */
+	bw_ue(&w, 16);					/* log2_max_mv_length_vertical */
+	bw_ue(&w, h264_reorder(nref, buffering));	/* max_num_reorder_frames */
+	bw_ue(&w, buffering);				/* max_dec_frame_buffering */
+	return bw_nal(&w, 0x67, out, cap);
+}
+
+static int h264_pps(const struct context *c, unsigned int id, uint8_t *out, size_t cap)
+{
+	const VAPictureParameterBufferH264 *p = &c->h264_pic;
+	struct bitw w = { 0 };
+
+	bw_ue(&w, id);
+	bw_ue(&w, 0);					/* seq_parameter_set_id */
+	bw_bits(&w, p->pic_fields.bits.entropy_coding_mode_flag, 1);
+	bw_bits(&w, p->pic_fields.bits.pic_order_present_flag, 1);
+	bw_ue(&w, 0);					/* num_slice_groups_minus1 */
+	/* The slices of this picture use these unless they say otherwise */
+	bw_ue(&w, c->h264_ref_l0);
+	bw_ue(&w, c->h264_ref_l1);
+	bw_bits(&w, p->pic_fields.bits.weighted_pred_flag, 1);
+	bw_bits(&w, p->pic_fields.bits.weighted_bipred_idc, 2);
+	bw_se(&w, p->pic_init_qp_minus26);
+	bw_se(&w, p->pic_init_qs_minus26);
+	bw_se(&w, p->chroma_qp_index_offset);
+	bw_bits(&w, p->pic_fields.bits.deblocking_filter_control_present_flag, 1);
+	bw_bits(&w, p->pic_fields.bits.constrained_intra_pred_flag, 1);
+	bw_bits(&w, p->pic_fields.bits.redundant_pic_cnt_present_flag, 1);
+	if (p->pic_fields.bits.transform_8x8_mode_flag || p->second_chroma_qp_index_offset !=
+	    p->chroma_qp_index_offset) {
+		bw_bits(&w, p->pic_fields.bits.transform_8x8_mode_flag, 1);
+		bw_bits(&w, 0, 1);			/* pic_scaling_matrix_present */
+		bw_se(&w, p->second_chroma_qp_index_offset);
+	}
+	return bw_nal(&w, 0x68, out, cap);
+}
+
+static bool flat(const uint8_t *m, size_t n)
+{
+	size_t i;
+
+	for (i = 0; i < n; i++)
+		if (m[i] != 16 && m[i])
+			return false;
+	return true;
+}
+
+/* A buffer of parameters of an H.264 picture */
+static void h264_param(struct context *c, const struct buffer *b)
+{
+	size_t len = (size_t)b->size * b->count;
+	unsigned int i;
+
+	switch (b->type) {
+	case VAPictureParameterBufferType:
+		if (len < sizeof(c->h264_pic))
+			break;
+		memcpy(&c->h264_pic, b->data, sizeof(c->h264_pic));
+		c->h264_pic_ok = true;
+		break;
+	case VASliceParameterBufferType:
+		if (b->size < sizeof(VASliceParameterBufferH264))
+			break;
+		/* One slice per buffer of data: the bytes of a buffer are one NAL unit */
+		if (b->count != 1) {
+			dbg("%u slices in one buffer", b->count);
+			c->h264_refused = true;
+			break;
+		}
+		for (i = 0; i < b->count; i++) {
+			const VASliceParameterBufferH264 *sp =
+				(const void *)((const uint8_t *)b->data + (size_t)i * b->size);
+			bool intra = sp->slice_type % 5 == 2 || sp->slice_type % 5 == 4;
+
+			if (sp->slice_data_flag != VA_SLICE_DATA_FLAG_ALL || sp->slice_data_offset) {
+				dbg("a slice in pieces");
+				c->h264_refused = true;
+			}
+			/* The default numbers of references come from the first slice that has any */
+			if (!c->h264_slice_ok || (!intra && !c->h264_ref_set)) {
+				c->h264_ref_l0 = intra ? 0 : sp->num_ref_idx_l0_active_minus1;
+				c->h264_ref_l1 = sp->slice_type % 5 == 1 ? sp->num_ref_idx_l1_active_minus1 : 0;
+				c->h264_ref_set = !intra;
+				c->h264_slice_ok = true;
+			}
+		}
+		break;
+	case VAIQMatrixBufferType: {
+		const VAIQMatrixBufferH264 *m = b->data;
+
+		if (len < sizeof(*m))
+			break;
+		if (!flat(&m->ScalingList4x4[0][0], sizeof(m->ScalingList4x4)) ||
+		    !flat(&m->ScalingList8x8[0][0], sizeof(m->ScalingList8x8))) {
+			dbg("scaling lists that are not flat");
+			c->h264_refused = true;
+		}
+		break;
+	}
+	default:
+		break;
+	}
+}
+
+/*
+ * The picture as the decoder wants it: parameter sets, then every slice with a
+ * start code. Replaces c->au. @idr: the picture starts a sequence.
+ */
+static int h264_assemble(struct context *c, bool *idr)
+{
+	const VAPictureParameterBufferH264 *p = &c->h264_pic;
+	unsigned int ids[N_PPS];
+	int nids = 0, k, n;
+	size_t cap, o = 0;
+	uint8_t *out;
+
+	*idr = false;
+	if (c->h264_refused || !c->h264_pic_ok || !c->h264_slice_ok || !c->nslices)
+		return -1;
+	if ((p->CurrPic.flags & (VA_PICTURE_H264_TOP_FIELD | VA_PICTURE_H264_BOTTOM_FIELD)) ||
+	    !p->seq_fields.bits.frame_mbs_only_flag || p->seq_fields.bits.pic_order_cnt_type == 1 ||
+	    p->seq_fields.bits.chroma_format_idc != 1 || p->bit_depth_luma_minus8 ||
+	    p->bit_depth_chroma_minus8) {
+		dbg("an H.264 picture this driver does not take (fields, POC type 1, not 8 bit 4:2:0)");
+		return -1;
+	}
+	cap = c->au_len + (size_t)c->nslices * 4 + 64 + (N_PPS + 1) * 400;
+	out = malloc(cap);
+	if (!out)
+		return -1;
+	o = h264_sps(c, out, cap);	/* the picture sets follow, once the slices named them */
+	if ((int)o < 0)
+		goto fail;
+	{
+		size_t ps_end = o;
+		uint8_t *slices = out + ps_end + (N_PPS * 400);
+		size_t so = 0;
+
+		for (k = 0; k < c->nslices; k++) {
+			size_t a = c->slice_off[k], e = k + 1 < c->nslices ? c->slice_off[k + 1] : c->au_len;
+			const uint8_t *nal = c->au + a;
+			size_t len = e - a, skip = 0;
+			struct bitr r;
+			unsigned int id, type;
+			int q;
+
+			if (len >= 3 && !nal[0] && !nal[1] && nal[2] == 1)
+				skip = 3;
+			else if (len >= 4 && !nal[0] && !nal[1] && !nal[2] && nal[3] == 1)
+				skip = 4;
+			if (len < skip + 2)
+				goto fail;
+			type = nal[skip] & 0x1f;
+			if (type == 5)
+				*idr = true;
+			if (type == 1 || type == 5) {
+				r = (struct bitr){ nal + skip + 1, len - skip - 1, 0 };
+				br_ue(&r);		/* first_mb_in_slice */
+				br_ue(&r);		/* slice_type */
+				id = br_ue(&r);
+				if (id > 255)
+					goto fail;
+				for (q = 0; q < nids && ids[q] != id; q++)
+					;
+				if (q == nids) {
+					if (nids == N_PPS)
+						goto fail;
+					ids[nids++] = id;
+				}
+			}
+			if (!skip) {
+				slices[so++] = 0;
+				slices[so++] = 0;
+				slices[so++] = 1;
+			}
+			memcpy(slices + so, nal, len);
+			so += len;
+		}
+		for (k = 0; k < nids; k++) {
+			n = h264_pps(c, ids[k], out + o, 400);
+			if (n < 0)
+				goto fail;
+			o += n;
+		}
+		memmove(out + o, slices, so);
+		o += so;
+	}
+	free(c->au);
+	c->au = out;
+	c->au_len = o;
+	c->au_cap = cap;
+	return 0;
+fail:
+	dbg("an H.264 picture that could not be put together");
+	free(out);
+	return -1;
+}
+
 /* VA-API: what there is */
 
 static VAStatus va_QueryConfigProfiles(VADriverContextP ctx, VAProfile *list, int *num)
 {
 	(void)ctx;
 	list[0] = VAProfileVP9Profile0;
-	*num = 1;
+	list[1] = VAProfileH264ConstrainedBaseline;
+	list[2] = VAProfileH264Main;
+	list[3] = VAProfileH264High;
+	*num = 4;
 	return VA_STATUS_SUCCESS;
 }
 
 static VAStatus va_QueryConfigEntrypoints(VADriverContextP ctx, VAProfile profile, VAEntrypoint *list, int *num)
 {
 	(void)ctx;
-	if (profile != VAProfileVP9Profile0)
+	if (!profile_ok(profile))
 		return VA_STATUS_ERROR_UNSUPPORTED_PROFILE;
 	list[0] = VAEntrypointVLD;
 	*num = 1;
@@ -753,7 +1160,7 @@ static VAStatus va_GetConfigAttributes(VADriverContextP ctx, VAProfile profile, 
 	int i;
 
 	(void)ctx;
-	if (profile != VAProfileVP9Profile0)
+	if (!profile_ok(profile))
 		return VA_STATUS_ERROR_UNSUPPORTED_PROFILE;
 	if (entrypoint != VAEntrypointVLD)
 		return VA_STATUS_ERROR_UNSUPPORTED_ENTRYPOINT;
@@ -769,7 +1176,7 @@ static VAStatus va_CreateConfig(VADriverContextP ctx, VAProfile profile, VAEntry
 	VAStatus st = VA_STATUS_ERROR_MAX_NUM_EXCEEDED;
 	int i;
 
-	if (profile != VAProfileVP9Profile0)
+	if (!profile_ok(profile))
 		return VA_STATUS_ERROR_UNSUPPORTED_PROFILE;
 	if (entrypoint != VAEntrypointVLD)
 		return VA_STATUS_ERROR_UNSUPPORTED_ENTRYPOINT;
@@ -1050,6 +1457,7 @@ static VAStatus va_CreateContext(VADriverContextP ctx, VAConfigID config, int wi
 {
 	struct driver *d = drv(ctx);
 	VAStatus st = VA_STATUS_ERROR_MAX_NUM_EXCEEDED;
+	struct config *cfg;
 	int i;
 
 	(void)flag;
@@ -1058,7 +1466,8 @@ static VAStatus va_CreateContext(VADriverContextP ctx, VAConfigID config, int wi
 	if (width < MIN_W || height < MIN_H || width > MAX_W || height > MAX_H)
 		return VA_STATUS_ERROR_RESOLUTION_NOT_SUPPORTED;
 	pthread_mutex_lock(&d->lock);
-	if (!get_config(d, config)) {
+	cfg = get_config(d, config);
+	if (!cfg) {
 		pthread_mutex_unlock(&d->lock);
 		return VA_STATUS_ERROR_INVALID_CONFIG;
 	}
@@ -1071,13 +1480,14 @@ static VAStatus va_CreateContext(VADriverContextP ctx, VAConfigID config, int wi
 		c->width = width;
 		c->height = height;
 		c->target = -1;
+		c->profile = cfg->profile;
 		st = context_open(d, c);
 		if (st != VA_STATUS_SUCCESS)
 			break;
 		c->used = true;
 		c->gen = ++d->gen;
 		*id = ID_CONTEXT + i;
-		dbg("context %d: %dx%d", i, width, height);
+		dbg("context %d: %s %dx%d", i, is_h264(c->profile) ? "H.264" : "VP9", width, height);
 		break;
 	}
 	pthread_mutex_unlock(&d->lock);
@@ -1239,6 +1649,8 @@ static VAStatus va_BeginPicture(VADriverContextP ctx, VAContextID context, VASur
 		s->ctx_gen = c->gen;
 		c->target = s - d->surfaces;
 		c->au_len = 0;
+		c->nslices = 0;
+		c->h264_pic_ok = c->h264_slice_ok = c->h264_ref_set = c->h264_refused = false;
 	}
 	pthread_mutex_unlock(&d->lock);
 	return st;
@@ -1263,6 +1675,10 @@ static VAStatus va_RenderPicture(VADriverContextP ctx, VAContextID context, VABu
 			st = VA_STATUS_ERROR_INVALID_BUFFER;
 			break;
 		}
+		if (is_h264(c->profile) && b->type != VASliceDataBufferType) {
+			h264_param(c, b);
+			continue;
+		}
 		/* The decoder reads the stream itself: only the bytes of the picture matter */
 		if (b->type != VASliceDataBufferType)
 			continue;
@@ -1277,6 +1693,15 @@ static VAStatus va_RenderPicture(VADriverContextP ctx, VAContextID context, VABu
 			}
 			c->au = au;
 			c->au_cap = cap;
+		}
+		if (is_h264(c->profile)) {
+			/* One slice NAL unit per buffer, as FFmpeg and GStreamer send them */
+			if (c->nslices >= N_SLICE) {
+				dbg("more than %d slices in a picture", N_SLICE);
+				c->h264_refused = true;
+			} else {
+				c->slice_off[c->nslices++] = c->au_len;
+			}
 		}
 		memcpy(c->au + c->au_len, b->data, len);
 		c->au_len += len;
@@ -1306,7 +1731,13 @@ static VAStatus va_EndPicture(VADriverContextP ctx, VAContextID context)
 	c->target = -1;
 	if (c->failed)
 		goto out;
-	if (vp9_parse(c->au, c->au_len, &h) < 0 || h.show_existing || h.profile != 0) {
+	if (is_h264(c->profile)) {
+		/* Every H.264 picture is shown; refresh only matters to VP9 */
+		memset(&h, 0, sizeof(h));
+		h.show = true;
+		if (h264_assemble(c, &h.key) < 0)
+			goto out;
+	} else if (vp9_parse(c->au, c->au_len, &h) < 0 || h.show_existing || h.profile != 0) {
 		dbg("a picture of %zu bytes that is not a VP9 profile 0 frame", c->au_len);
 		goto out;
 	}
@@ -1604,7 +2035,7 @@ static VAStatus driver_init(VADriverContextP ctx)
 
 	ctx->version_major = VA_MAJOR_VERSION;
 	ctx->version_minor = VA_MINOR_VERSION;
-	ctx->max_profiles = 1;
+	ctx->max_profiles = 4;
 	ctx->max_entrypoints = 1;
 	ctx->max_attributes = 8;
 	ctx->max_image_formats = 1;
