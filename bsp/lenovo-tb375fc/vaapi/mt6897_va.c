@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 buntOS contributors
 /*
  * VA-API on top of the stateful V4L2 decoder of the MT6897 (mt6897-vdec).

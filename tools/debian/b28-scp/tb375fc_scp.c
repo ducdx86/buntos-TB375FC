@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-only
 /*
  * TB375FC (MT6897) SCP sensor hub: ambient light as an IIO device.
  *
