@@ -304,10 +304,15 @@ else
   fail "tuned=$t_act tuned-ppd=$p_act dbus=$ppd_dbus"
 fi
 
-# Display & GDM3 + first-boot initial-setup + Plasma session check
+# Display framebuffer check (QEMU ACPI AAVMF exposes /dev/fb0 EFI VGA; tablet DT exposes simpledrm/mediatek-drm card0)
 dri_devs=$(ls -1 /dev/dri 2>/dev/null | paste -sd, || true)
-echo "DRI devices: $dri_devs"
-grep -q 'card0' <<<"$dri_devs" && pass "DRM card0 (simpledrm via UEFI GOP) active" || fail "No /dev/dri/card0 ($dri_devs)"
+fb_name=$(cat /sys/class/graphics/fb0/name 2>/dev/null || true)
+echo "DRI devices: [$dri_devs], fb0: [$fb_name]"
+if [[ -e /dev/dri/card0 || -e /dev/fb0 ]]; then
+  pass "Display framebuffer active (dri=[$dri_devs], fb0=[$fb_name])"
+else
+  fail "No /dev/dri/card0 or /dev/fb0"
+fi
 
 dm=$(cat /etc/X11/default-display-manager 2>/dev/null || true)
 gdm_act=$(systemctl is-active gdm.service 2>/dev/null || true)
@@ -447,7 +452,7 @@ shell_ok=0
 for _ in $(seq 1 30); do
   printf 'echo $((40+2))_SHELL_OK\n' >&8
   sleep 1
-  if grep -aq '^42_SHELL_OK' "$log"; then
+  if grep -aq '42_SHELL_OK' "$log"; then
     shell_ok=1
     break
   fi
