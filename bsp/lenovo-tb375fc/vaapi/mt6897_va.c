@@ -154,6 +154,8 @@ struct context {
 	unsigned int h264_ref_l0, h264_ref_l1;
 	VAPictureParameterBufferHEVC hevc_pic;
 	bool hevc_pic_ok, hevc_slice_ok, hevc_refused;
+	uint32_t hevc_sp_off[N_SLICE], hevc_sp_sz[N_SLICE];
+	int n_hevc_sp;
 	size_t slice_off[N_SLICE];
 	int nslices;
 };
@@ -753,7 +755,7 @@ static int vp9_parse(const uint8_t *p, size_t len, struct vp9_head *h)
 /* H.264: the stream the decoder wants, from what the application gives */
 
 struct bitw {
-	uint8_t buf[512];
+	uint8_t buf[2048];
 	size_t len;
 	uint32_t cur;
 	int nbits;
@@ -1189,7 +1191,10 @@ static void hevc_write_ptl(struct bitw *w, int profile_idc, int level_idc)
 
 static int hevc_vps(const struct context *c, uint8_t *out, size_t cap)
 {
+	const VAPictureParameterBufferHEVC *p = &c->hevc_pic;
 	struct bitw w = { 0 };
+	uint32_t buf_m1 = p->sps_max_dec_pic_buffering_minus1 ? p->sps_max_dec_pic_buffering_minus1 : 4;
+	uint32_t reorder = p->pic_fields.bits.NoPicReorderingFlag ? 0 : (buf_m1 > 4 ? 4 : buf_m1);
 
 	bw_bits(&w, 0, 4);				/* vps_video_parameter_set_id */
 	bw_bits(&w, 3, 2);				/* vps_base_layer_internal + available */
@@ -1199,8 +1204,8 @@ static int hevc_vps(const struct context *c, uint8_t *out, size_t cap)
 	bw_bits(&w, 0xffff, 16);			/* vps_reserved_0xffff_16bits */
 	hevc_write_ptl(&w, 1, hevc_level_idc(c->width, c->height));
 	bw_bits(&w, 0, 1);				/* vps_sub_layer_ordering_info_present_flag */
-	bw_ue(&w, 4);					/* vps_max_dec_pic_buffering_minus1 */
-	bw_ue(&w, 0);					/* vps_max_num_reorder_pics */
+	bw_ue(&w, buf_m1);				/* vps_max_dec_pic_buffering_minus1 */
+	bw_ue(&w, reorder);				/* vps_max_num_reorder_pics */
 	bw_ue(&w, 0);					/* vps_max_latency_increase_plus1 */
 	bw_bits(&w, 0, 6);				/* vps_max_layer_id */
 	bw_ue(&w, 0);					/* vps_num_layer_sets_minus1 */
@@ -1249,49 +1254,49 @@ static int hevc_sps(const struct context *c, uint8_t *out, size_t cap)
 	bw_bits(&w, 0, 1);				/* pcm_enabled_flag */
 
 	bw_ue(&w, nsets);
-	for (s = 0; s < nsets; s++) {
+	{
 		int32_t neg[16], pos[16];
 		int nn = 0, np = 0, i, j;
 
-		if (s == 0) {
-			for (i = 0; i < 15; i++) {
-				const VAPictureHEVC *r = &p->ReferenceFrames[i];
-				int32_t d;
+		for (i = 0; i < 15; i++) {
+			const VAPictureHEVC *r = &p->ReferenceFrames[i];
+			int32_t d;
 
-				if (r->flags & VA_PICTURE_HEVC_INVALID)
-					continue;
-				d = r->pic_order_cnt - p->CurrPic.pic_order_cnt;
-				if ((r->flags & VA_PICTURE_HEVC_RPS_ST_CURR_BEFORE) && d < 0)
-					neg[nn++] = -d;
-				else if ((r->flags & VA_PICTURE_HEVC_RPS_ST_CURR_AFTER) && d > 0)
-					pos[np++] = d;
-			}
-			for (i = 1; i < nn; i++) {
-				for (j = i; j > 0 && neg[j] < neg[j - 1]; j--) {
-					int32_t t = neg[j];
-					neg[j] = neg[j - 1];
-					neg[j - 1] = t;
-				}
-			}
-			for (i = 1; i < np; i++) {
-				for (j = i; j > 0 && pos[j] < pos[j - 1]; j--) {
-					int32_t t = pos[j];
-					pos[j] = pos[j - 1];
-					pos[j - 1] = t;
-				}
+			if (r->flags & VA_PICTURE_HEVC_INVALID)
+				continue;
+			d = r->pic_order_cnt - p->CurrPic.pic_order_cnt;
+			if ((r->flags & VA_PICTURE_HEVC_RPS_ST_CURR_BEFORE) && d < 0)
+				neg[nn++] = -d;
+			else if ((r->flags & VA_PICTURE_HEVC_RPS_ST_CURR_AFTER) && d > 0)
+				pos[np++] = d;
+		}
+		for (i = 1; i < nn; i++) {
+			for (j = i; j > 0 && neg[j] < neg[j - 1]; j--) {
+				int32_t t = neg[j];
+				neg[j] = neg[j - 1];
+				neg[j - 1] = t;
 			}
 		}
-		if (s != 0)
-			bw_bits(&w, 0, 1);		/* inter_ref_pic_set_prediction_flag */
-		bw_ue(&w, (uint32_t)nn);
-		bw_ue(&w, (uint32_t)np);
-		for (i = 0; i < nn; i++) {
-			bw_ue(&w, (uint32_t)(neg[i] - 1));
-			bw_bits(&w, 1, 1);		/* used_by_curr_pic_s0_flag */
+		for (i = 1; i < np; i++) {
+			for (j = i; j > 0 && pos[j] < pos[j - 1]; j--) {
+				int32_t t = pos[j];
+				pos[j] = pos[j - 1];
+				pos[j - 1] = t;
+			}
 		}
-		for (i = 0; i < np; i++) {
-			bw_ue(&w, (uint32_t)(pos[i] - 1));
-			bw_bits(&w, 1, 1);		/* used_by_curr_pic_s1_flag */
+		for (s = 0; s < nsets; s++) {
+			if (s != 0)
+				bw_bits(&w, 0, 1);	/* inter_ref_pic_set_prediction_flag */
+			bw_ue(&w, (uint32_t)nn);
+			bw_ue(&w, (uint32_t)np);
+			for (i = 0; i < nn; i++) {
+				bw_ue(&w, (uint32_t)(neg[i] - 1));
+				bw_bits(&w, 1, 1);	/* used_by_curr_pic_s0_flag */
+			}
+			for (i = 0; i < np; i++) {
+				bw_ue(&w, (uint32_t)(pos[i] - 1));
+				bw_bits(&w, 1, 1);	/* used_by_curr_pic_s1_flag */
+			}
 		}
 	}
 
@@ -1369,21 +1374,31 @@ static void hevc_param(struct context *c, const struct buffer *b)
 		c->hevc_pic_ok = true;
 		break;
 	case VASliceParameterBufferType: {
-		const VASliceParameterBufferHEVC *sp;
+		unsigned int i;
 
 		if (b->size < sizeof(VASliceParameterBufferHEVC))
 			break;
-		if (b->count != 1) {
-			dbg("%u hevc slices in one buffer", b->count);
-			c->hevc_refused = true;
-			break;
+		for (i = 0; i < b->count; i++) {
+			const VASliceParameterBufferHEVC *sp =
+				(const void *)((const uint8_t *)b->data + (size_t)i * b->size);
+
+			if (sp->slice_data_flag != VA_SLICE_DATA_FLAG_ALL) {
+				dbg("an hevc slice in pieces");
+				c->hevc_refused = true;
+				break;
+			}
+			if (c->n_hevc_sp < N_SLICE) {
+				c->hevc_sp_off[c->n_hevc_sp] = sp->slice_data_offset;
+				c->hevc_sp_sz[c->n_hevc_sp] = sp->slice_data_size;
+				c->n_hevc_sp++;
+			} else {
+				dbg("more than %d hevc slices in a picture", N_SLICE);
+				c->hevc_refused = true;
+				break;
+			}
 		}
-		sp = b->data;
-		if (sp->slice_data_flag != VA_SLICE_DATA_FLAG_ALL || sp->slice_data_offset) {
-			dbg("an hevc slice in pieces");
-			c->hevc_refused = true;
-		}
-		c->hevc_slice_ok = true;
+		if (b->count)
+			c->hevc_slice_ok = true;
 		break;
 	}
 	case VAIQMatrixBufferType: {
@@ -1422,7 +1437,7 @@ static int hevc_assemble(struct context *c, bool *irap)
 		dbg("an HEVC picture this driver does not take (not 8-bit 4:2:0 or PCM/scaling)");
 		return -1;
 	}
-	cap = c->au_len + (size_t)c->nslices * 4 + 128 + (N_PPS + 2) * 800;
+	cap = c->au_len + (size_t)c->nslices * 4 + 128 + (N_PPS + 2) * 2048;
 	out = malloc(cap);
 	if (!out)
 		return -1;
@@ -1436,7 +1451,7 @@ static int hevc_assemble(struct context *c, bool *irap)
 	o += n;
 	{
 		size_t ps_end = o;
-		uint8_t *slices = out + ps_end + (N_PPS * 800);
+		uint8_t *slices = out + ps_end + (N_PPS * 2048);
 		size_t so = 0;
 
 		for (k = 0; k < c->nslices; k++) {
@@ -1484,7 +1499,7 @@ static int hevc_assemble(struct context *c, bool *irap)
 		if (!nids)
 			goto fail;
 		for (k = 0; k < nids; k++) {
-			n = hevc_pps(c, ids[k], out + o, 800);
+			n = hevc_pps(c, ids[k], out + o, 2048);
 			if (n < 0)
 				goto fail;
 			o += n;
@@ -2041,6 +2056,7 @@ static VAStatus va_BeginPicture(VADriverContextP ctx, VAContextID context, VASur
 		c->nslices = 0;
 		c->h264_pic_ok = c->h264_slice_ok = c->h264_ref_set = c->h264_refused = false;
 		c->hevc_pic_ok = c->hevc_slice_ok = c->hevc_refused = false;
+		c->n_hevc_sp = 0;
 	}
 	pthread_mutex_unlock(&d->lock);
 	return st;
@@ -2087,6 +2103,21 @@ static VAStatus va_RenderPicture(VADriverContextP ctx, VAContextID context, VABu
 			}
 			c->au = au;
 			c->au_cap = cap;
+		}
+		if (is_hevc(c->profile) && c->n_hevc_sp > 0) {
+			int k;
+
+			for (k = 0; k < c->n_hevc_sp; k++) {
+				if ((size_t)c->hevc_sp_off[k] + c->hevc_sp_sz[k] > len || c->nslices >= N_SLICE) {
+					c->hevc_refused = true;
+					break;
+				}
+				c->slice_off[c->nslices++] = c->au_len;
+				memcpy(c->au + c->au_len, (const uint8_t *)b->data + c->hevc_sp_off[k], c->hevc_sp_sz[k]);
+				c->au_len += c->hevc_sp_sz[k];
+			}
+			c->n_hevc_sp = 0;
+			continue;
 		}
 		if (is_h264(c->profile) || is_hevc(c->profile)) {
 			/* One slice NAL unit per buffer, as FFmpeg and GStreamer send them */
