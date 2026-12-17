@@ -6,6 +6,10 @@ name: Debian 13 KDE image (arm64)
 on:
   push:
     branches: [debian-kde]
+    paths-ignore:
+      - 'tools/debian/b28-**'
+      - 'tools/debian/b28-install.sh'
+      - '.github/workflows/b28-upgrade.yml'
   workflow_dispatch:
     inputs:
       reuse_kernel_run:

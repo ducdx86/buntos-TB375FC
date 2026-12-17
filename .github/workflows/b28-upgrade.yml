@@ -4,6 +4,13 @@
 name: Build b28-upgrade (arm64)
 
 on:
+  push:
+    branches: [debian-kde]
+    paths:
+      - 'tools/debian/b28-**'
+      - 'tools/debian/b28-install.sh'
+      - '.github/workflows/b28-upgrade.yml'
+      - 'bsp/lenovo-tb375fc/mkosi.extra/usr/libexec/buntos/charge-sleep'
   workflow_dispatch:
     inputs:
       kernel_run_id:
