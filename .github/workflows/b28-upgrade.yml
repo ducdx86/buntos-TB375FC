@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Build reversible b28-upgrade.tgz (tb375fc_scp.ko with ALS + accel, PR #54 charge-sleep,
+# GPU soft ceiling tuned config, panvk-run) against Kernel #27 headers from run 50039471320.
+name: Build b28-upgrade (arm64)
+
+on:
+  workflow_dispatch:
+    inputs:
+      kernel_run_id:
+        description: Run ID providing kernel-b27-arm64 linux-headers deb
+        required: false
+        default: "50039471320"
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  b28-upgrade:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Download kernel #27 headers from run 50039471320
+        run: |
+          mkdir -p hdr
+          gh run download "${{ inputs.kernel_run_id }}" -R "$GITHUB_REPOSITORY" \
+            -n kernel-b27-arm64 -D hdr
+          ls -lh hdr/linux-headers-7.3.7-tb375fc_*_arm64.deb
+
+      - name: Install build tools and kernel headers
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q build-essential bc kmod python3 libssl-dev libelf-dev dwarves
+          sudo dpkg -i hdr/linux-headers-7.3.7-tb375fc_*_arm64.deb
+          ls -la /usr/src/linux-headers-7.3.7-tb375fc
+
+      - name: Build tb375fc_scp.ko (v2 with accelerometer) and verify vermagic
+        run: |
+          make -C /usr/src/linux-headers-7.3.7-tb375fc M="$PWD/tools/debian/b28-scp" ARCH=arm64 modules
+          mkdir -p out/b28
+          cp tools/debian/b28-scp/tb375fc_scp.ko out/b28/tb375fc_scp.ko
+          modinfo out/b28/tb375fc_scp.ko | tee out/modinfo.txt
+          vermagic=$(modinfo -F vermagic out/b28/tb375fc_scp.ko)
+          echo "vermagic: $vermagic"
+          case "$vermagic" in
+            "7.3.7-tb375fc "*) ;;
+            *) echo "stop: bad vermagic $vermagic" >&2; exit 1 ;;
+          esac
+
+      - name: Verify charge-sleep and package b28-upgrade.tgz
+        run: |
+          cs="bsp/lenovo-tb375fc/mkosi.extra/usr/libexec/buntos/charge-sleep"
+          python3 -m py_compile "$cs"
+          # Smoke check: verify critical functions/constants from both PR #54 and KDE/COM9 fixes exist
+          python3 - "$cs" <<'PY'
+          import ast, sys
+          src = open(sys.argv[1], encoding="utf-8").read()
+          tree = ast.parse(src)
+          defs = {n.name for n in tree.body if isinstance(n, ast.FunctionDef)}
+          for need in ("battery", "power_off", "wake_counts", "capacity", "dark", "light", "gadget_back"):
+              assert need in defs, f"missing function: {need}"
+          assert "OFF_BELOW_PERCENT = 3" in src
+          assert 'GADGET_HOLD = "/run/buntos-usb-gadget-hold"' in src
+          print("charge-sleep AST & feature checks passed:", sorted(defs))
+          PY
+          cp "$cs" out/b28/charge-sleep
+          chmod 0755 out/b28/charge-sleep
+          cp tools/debian/b28-install.sh out/b28/install-b28.sh
+          chmod 0755 out/b28/install-b28.sh
+          bash -n out/b28/install-b28.sh
+          tar -C out -czf out/b28-upgrade.tgz b28
+          rm -rf out/b28
+          (cd out && sha256sum b28-upgrade.tgz modinfo.txt > SHA256SUMS && cat SHA256SUMS)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: b28-upgrade-arm64
+          path: out/

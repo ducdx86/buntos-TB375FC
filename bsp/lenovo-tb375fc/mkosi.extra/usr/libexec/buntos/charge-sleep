@@ -40,18 +40,22 @@ the ExecStart of systemd-suspend.service:
   does not count time asleep. While that service runs, every third check here has it
   look once.
 
-- The panel's brightness is 0 for the whole job and comes back at its end. The panel
-  is switched on again by the kernel at every resume, and a desktop that does not turn
-  its outputs off before a suspend (KDE Plasma) had the screen light up for a moment at
-  each short wake (2026-12-13). GNOME blanks first, so it never showed there. The value
-  is kept in /run so that a job that was stopped gives it back the next time.
+On battery it sleeps until the power key or a charger: anything else that wakes the
+system (the gauge's alert, a timer) puts it back to sleep with the screen off, as the
+lid already does (2026-11-19). Before, any wake on battery ended the job as a normal
+resume does, so an alert of the gauge turned the screen on. When something keeps waking
+it (more than 20 times in 5 minutes) it wakes as before. It wakes every two hours by the
+RTC to look at the battery, more often near the cutoff, and powers off at 3 % (read
+twice), so the cell is not run flat while nobody looks. logind refuses a power off while
+its own suspend runs, so poweroff.target is started directly.
 
-Without a charger, the RTC alarm or the driver parameter it is one plain systemd-sleep,
-guarded the same way.
+Without the RTC alarm, or with a charger but without the driver parameter, it is one plain
+systemd-sleep, guarded the same way.
 
 /run/buntos/charge-sleep-test (JSON) is for unattended tests: "until" (epoch seconds)
 ends the job at that time, and "writes" ([{"cycle": n, "path": p, "value": v}]) writes
-values to files at the given check.
+values to files at the given check. On battery "battery_look_s" replaces the look
+interval and "dry_power_off" only logs the power off.
 """
 
 import json
@@ -74,7 +78,6 @@ LOG_MAX = 4 << 20
 TEST = "/run/buntos/charge-sleep-test"
 # While the job runs, the USB gadget hook (system-sleep/buntos-usb-gadget) keeps the gadget
 # off its controller across the short alarm wakes; the job puts it back once at the end.
-# Binding it every 10 seconds made the computer at the other end give the device up.
 GADGET_HOLD = "/run/buntos-usb-gadget-hold"
 GADGET_SAVED = "/run/buntos-usb-gadget-udc"
 GADGET_UDC = "/sys/kernel/config/usb_gadget/buntos/UDC"
@@ -120,6 +123,22 @@ DARK_SAVED = "/run/buntos/charge-sleep-backlight"
 SLEEP_SIGNAL = ("type='signal',sender='org.freedesktop.login1',"
                 "path='/org/freedesktop/login1',"
                 "interface='org.freedesktop.login1.Manager',member='PrepareForSleep'")
+
+# Asleep on battery: look at the battery this often, and power off at this charge
+BATTERY_LOOK_S = 2 * 3600
+OFF_BELOW_PERCENT = 3
+# A wake by something else than the power key, a charger or the alarm: let its driver
+# finish, then sleep again
+QUIET_PAUSE_S = 1.0
+# More quiet wakes than this within the window: something keeps waking the system, so end
+# the job as a normal resume does instead of turning it over and over
+QUIET_MAX = 20
+QUIET_WINDOW_S = 300
+# A low reading is read again after this before powering off: one odd reading is not enough
+LOW_RECHECK_S = 2.0
+# Near the cutoff the 2-hour look could step past it (about 2 % an hour asleep): look this
+# often within this many percent above it
+LOW_LOOKS = ((2, 600), (6, 1800))
 
 EV_KEY = 0x01
 KEY_POWER = 116
@@ -364,17 +383,113 @@ def suspend_guarded(keys):
     return "busy" if count is not None else "suspend failed"
 
 
-def plain(keys):
-    """Suspend without the alarm (no charger, or no alarm): one resume ends it"""
+def sleep_once(keys):
+    """One guarded suspend, tried again while other wakeup events stop it. Returns "slept",
+    "key" or "suspend failed\""""
     for _ in range(BUSY_RETRIES):
         slept = suspend_guarded(keys)
         if slept != "busy":
-            return "plain" if slept == "slept" else slept
+            return slept
         time.sleep(BUSY_WAIT_S)
     release_wakeups()
     if key_count() != keys:
         return "key"
-    return "plain" if suspend_once() == 0 else "suspend failed"
+    return "slept" if suspend_once() == 0 else "suspend failed"
+
+
+def plain(keys):
+    """Suspend without the alarm: one resume ends it"""
+    slept = sleep_once(keys)
+    return "plain" if slept == "slept" else slept
+
+
+def boottime():
+    """Seconds since boot, time asleep included"""
+    return time.clock_gettime(time.CLOCK_BOOTTIME)
+
+
+def capacity():
+    try:
+        return int(read(GAUGE + "/capacity"))
+    except ValueError:
+        return None
+
+
+def wake_counts():
+    """Events of every wakeup source, by name"""
+    base = "/sys/class/wakeup"
+    counts = {}
+    for w in os.listdir(base) if os.path.isdir(base) else []:
+        counts[read(f"{base}/{w}/name", w)] = int(read(f"{base}/{w}/event_count", "0") or 0)
+    return counts
+
+
+def battery(keys):
+    """Asleep on battery until the power key or a charger. Returns why it ended; "power
+    off" when the tablet is to be powered off"""
+    test = load_test()
+    below = OFF_BELOW_PERCENT
+    look = test.get("battery_look_s", BATTERY_LOOK_S)
+    quiet = []
+    log("battery: start " + state())
+    while True:
+        if test_over(test):
+            return "test"
+        if key_count() != keys:
+            return "key"
+        if charger_in():
+            return "plugged in"
+        cap = capacity()
+        if cap is not None and cap <= below:
+            time.sleep(LOW_RECHECK_S)
+            again = capacity()
+            if again is not None and again <= below:
+                log(f"battery: {again} % left, powering off")
+                return "power off"
+        if cap is not None:
+            for margin, often in LOW_LOOKS:
+                if cap <= below + margin:
+                    look = min(look, often)
+                    break
+        wait = max(1, int(look))
+        if not arm(wait):
+            return plain(keys)
+        due = time.time() + wait
+        before = wake_counts()
+        slept = sleep_once(keys)
+        if slept != "slept":
+            return slept
+        if key_count() != keys:
+            return "key"
+        if charger_in():
+            return "plugged in"
+        if time.time() >= due - 1:
+            log("battery: look, " + state())
+            continue
+        woke = sorted(n for n, c in wake_counts().items() if c != before.get(n, c))
+        now = boottime()
+        quiet = [t for t in quiet if now - t < QUIET_WINDOW_S] + [now]
+        if len(quiet) > QUIET_MAX:
+            log(f"battery: woken {len(quiet)} times in {QUIET_WINDOW_S} s, last by "
+                f"{', '.join(woke) or 'nothing known'}: waking up")
+            return "woken early"
+        log(f"battery: woken by {', '.join(woke) or 'nothing known'}, sleeping again ({len(quiet)})")
+        time.sleep(QUIET_PAUSE_S)
+
+
+def power_off():
+    """Powers off from inside the suspend job. logind refuses a power off while its own sleep
+    operation runs, so the target is started directly, replacing this job"""
+    if load_test().get("dry_power_off"):
+        log("test: would power off now")
+        return
+    r = subprocess.run(["systemctl", "--no-block", "start", "poweroff.target",
+                        "--job-mode=replace-irreversibly"], capture_output=True, text=True)
+    if r.returncode != 0:
+        log(f"power off: systemctl failed ({r.returncode}): {r.stderr.strip()}")
+        r = subprocess.run(["systemctl", "poweroff", "--no-block", "-i"],
+                           capture_output=True, text=True)
+    log(f"power off: asked ({r.returncode})")
 
 
 def arm(seconds):
@@ -464,8 +579,10 @@ def watch(keys):
             return "key"
         if not charger_in():
             disarm()
-            log("unplugged: plain suspend")
-            return plain(keys)
+            log("unplugged: sleeping on battery")
+            if not os.path.exists(RTC + "/wakealarm"):
+                return plain(keys)
+            return battery(keys)
         if pump_on():
             why = stay_up_while_pumping(test)
             log(f"pump: {why}, " + state())
@@ -592,14 +709,25 @@ def main():
     fds = input_devices()
     try:
         if not can_watch():
+            why = "error"
+            on_battery = not charger_in() and os.path.exists(RTC + "/wakealarm")
             try:
-                why = plain(keys)
+                if on_battery:
+                    write(GADGET_HOLD, "1")
+                    dark()
+                why = battery(keys) if on_battery else plain(keys)
                 if why == "key":
-                    let_go(fds)
-                return 1 if why == "suspend failed" else 0
+                    why += " (" + let_go(fds) + ")"
             finally:
+                if on_battery:
+                    write(RTC + "/wakealarm", 0)
+                    light()
+                    log(f"end: {why}, " + state())
                 release_wakeups()
                 gadget_back()
+            if why == "power off":
+                power_off()
+            return 1 if why == "suspend failed" else 0
         why = "error"
         try:
             write(GADGET_HOLD, "1")
@@ -612,6 +740,8 @@ def main():
             light()
             gadget_back()
             log(f"end: {why}, " + state())
+        if why == "power off":
+            power_off()
         return 0
     finally:
         for fd in fds:
