@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: 2026 buntOS contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# TB375FC의 덮개 스위치(gpio-keys의 SW_LID, GPIO1의 홀 센서)는 믿을 만하다: 키보드 커버를 노트북처럼 덮을 때만 닫히고,
+# 뒤로 접거나 떼어도 닫히지 않는다(2026-12-08 기기에서 확인). 믿을 만하다고 알리면 libinput이 장치를 붙일 때 덮개가
+# 닫혀 있으면 그것을 알려, 덮개를 닫은 채 로그인해도 컴포지터가 내장 화면을 끈다(buntOS의 comp/src/lid.rs).
+[Lenovo TB375FC lid switch]
+MatchName=gpio-keys
+MatchDeviceTree=*tb375fc*
+AttrLidSwitchReliability=reliable

@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 buntOS contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Unit]
+Description=Automatic screen brightness from the light sensor
+ConditionPathExists=%h/.config/buntos/auto-brightness
+
+[Service]
+ExecStart=/usr/libexec/buntos/auto-brightness
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

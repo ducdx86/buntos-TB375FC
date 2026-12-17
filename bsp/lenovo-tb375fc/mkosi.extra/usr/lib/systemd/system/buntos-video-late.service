@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: 2026 buntOS contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# 부팅 중에 내장 화면이 켜지지 않았을 때(덮개를 닫은 채 켰다) 비디오 디코더의 드라이버를 화면이 켜진 뒤에 올린다.
+# buntos-video.service(video-up)가 넘길 때만 돈다(systemctl --no-block start). 화면이 꺼진 채 디코더 쪽 전원을 켜면
+# 기기가 다시 켜지므로 덮개를 열 때까지 기다린다. 부팅 성공 표시는 기다리지 않는다
+[Unit]
+Description=Load the video decoder drivers once the built-in screen is on
+After=buntos-video.service
+
+[Service]
+# 기다리는 동안 시작 작업이 남지 않게(부팅이 끝나지 않은 것으로 보이지 않게) oneshot이 아니라 exec다
+Type=exec
+ExecStart=/usr/libexec/buntos/video-up --late

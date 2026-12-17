@@ -1,0 +1,72 @@
+From: buntOS contributors
+Subject: [PATCH] wifi: mt76: mt7921: send the RX filter again after a SoC restart
+
+The SoC restart (0254, 0255) power-cycles the WFSYS, and the firmware
+loses the RX filter with it. mac80211 sends the filter again only when
+the interface opens, around scans and when the multicast list changes.
+A reconnect that does not scan first then associates with unicast only:
+the broadcast DHCP offer never reaches the host and the link stays
+without an address.
+
+Send the station filter (directed, all multicast, broadcast) right after
+the restart, next to the header translation setting. The filter bits move
+to soc.h so the restart path and configure_filter share them.
+
+---
+--- a/drivers/net/wireless/mediatek/mt76/mt7921/soc.c
++++ b/drivers/net/wireless/mediatek/mt76/mt7921/soc.c
+@@ -1065,6 +1065,12 @@
+ 		goto out;
+ 
+ 	mt7921_soc_rx_hdr_trans_off(dev);
++	/*
++	 * The power cycle also took the RX filter, and mac80211 sends it again only on
++	 * interface open, scans and multicast changes: a reconnect that does not scan
++	 * first associates with unicast only and never sees the broadcast DHCP offer.
++	 */
++	mt7921_soc_mcu_set_rx_filter(dev, MT7921_SOC_RX_STATION);
+ 
+ 	/* The power cycle took what the init work sent, once, with it */
+ 	err = mt76_connac_mcu_set_deep_sleep(&dev->mt76, dev->pm.ds_enable);
+--- a/drivers/net/wireless/mediatek/mt76/mt7921/soc.h
++++ b/drivers/net/wireless/mediatek/mt76/mt7921/soc.h
+@@ -102,6 +102,14 @@
+ void mt7921_soc_dmashdl_init(struct mt792x_dev *dev);
+ struct sk_buff *mt7921_soc_domain_msg(struct mt792x_dev *dev, bool passive);
+ int mt7921_soc_mcu_set_dbdc_off(struct mt792x_dev *dev);
++/* The vendor's PARAM_PACKET_FILTER_* */
++#define MT7921_SOC_RX_DIRECTED		BIT(0)
++#define MT7921_SOC_RX_ALL_MULTICAST	BIT(2)
++#define MT7921_SOC_RX_BROADCAST		BIT(3)
++/* What a station needs */
++#define MT7921_SOC_RX_STATION		(MT7921_SOC_RX_DIRECTED | \
++					 MT7921_SOC_RX_ALL_MULTICAST | \
++					 MT7921_SOC_RX_BROADCAST)
+ int mt7921_soc_mcu_set_rx_filter(struct mt792x_dev *dev, u32 filter);
+ int mt7921_soc_mcu_set_bss(struct mt792x_dev *dev, struct ieee80211_vif *vif,
+ 			   bool connected);
+--- a/drivers/net/wireless/mediatek/mt76/mt7921/soc_main.c
++++ b/drivers/net/wireless/mediatek/mt76/mt7921/soc_main.c
+@@ -154,11 +154,6 @@
+ 	return ret;
+ }
+ 
+-/* The vendor's PARAM_PACKET_FILTER_* */
+-#define MT7921_SOC_RX_DIRECTED		BIT(0)
+-#define MT7921_SOC_RX_ALL_MULTICAST	BIT(2)
+-#define MT7921_SOC_RX_BROADCAST		BIT(3)
+-
+ /*
+  * The first four bytes of this command are the filter here, where mt7921 sends
+  * zeros and has a mode after that. A station needs no more than these.
+@@ -171,9 +166,7 @@
+ 	struct mt792x_dev *dev = mt792x_hw_dev(hw);
+ 
+ 	mt792x_mutex_acquire(dev);
+-	mt7921_soc_mcu_set_rx_filter(dev, MT7921_SOC_RX_DIRECTED |
+-				     MT7921_SOC_RX_ALL_MULTICAST |
+-				     MT7921_SOC_RX_BROADCAST);
++	mt7921_soc_mcu_set_rx_filter(dev, MT7921_SOC_RX_STATION);
+ 	mt792x_mutex_release(dev);
+ 
+ 	*total_flags = 0;

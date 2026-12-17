@@ -368,3 +368,6 @@
 0272-regulator-tps65132-write-the-voltage-again-after-each-enable.patch
 0273-phy-mediatek-xsphy-set-the-U2-HS-disconnect-threshold-from-the-device-tree.patch
 0274-Input-mt6779-keypad-report-the-keys-held-at-probe.patch
+0257-Input-mtk-pmic-keys-let-user-space-ask-for-the-power-key-press-and-release.patch
+0275-wifi-mt76-mt7921-send-the-RX-filter-again-after-a-SoC-restart.patch
+0276-iio-light-add-the-Lenovo-TB375FC-SCP-sensor-hub-ambient-light.patch

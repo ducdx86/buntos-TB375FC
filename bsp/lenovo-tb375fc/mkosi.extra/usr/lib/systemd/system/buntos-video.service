@@ -3,6 +3,8 @@
 #
 # 비디오 디코더의 드라이버를 로그인 화면이 실제로 나온 뒤에 차례대로 올린다(video-up이 화면 출력을 기다린다).
 # 적재에서 멈추면 슬롯의 재시도가 줄어 안드로이드로 돌아갈 길이 남는다.
+# 바뀐 곳(2026-12-09): 60초 안에 내장 화면이 켜지지 않으면(덮개를 닫은 채 켰다) 올리지 않고 끝내며
+# buntos-video-late.service에 넘긴다. 이때는 부팅 성공 표시가 디코더 적재를 기다리지 않는다
 [Unit]
 Description=Load the video decoder drivers
 After=greetd.service buntos-display.service buntos-gpu.service

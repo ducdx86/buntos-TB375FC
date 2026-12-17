@@ -26,6 +26,11 @@
 # 바뀐 곳(2026-12-11, #381 기기 시험): 복구 모드의 실제 LK 트리는 connsys emi-addr을 지우지 않고 순정 트리의
 # 4바이트 0으로 남겼다(8바이트만 받던 #381은 -15로 물러났다). 4바이트 0도 "비움"으로 본다. GPUEB 값과 그 예약 영역은
 # 복구 모드에서도 LK가 채웠다.
+#
+# 바뀐 곳(2026-12-11, 기기 값 빼기, 설계안 3.1절): 세 모드의 합치기를 기기(#382)에서 확인했으므로 내장 트리(시험 dts)에서
+# 기준 기기의 메모리·예약 영역·펌웨어 주소·퓨즈 사본을 뺐다. 그래서 내장 트리를 그대로 켜는 일은 없다.
+# 메모리·예약 영역·퓨즈 사본을 LK에서 받지 못하면 켤 것이 없으므로 PSCI SYSTEM_RESET으로 다시 켠다(LK가 7번 뒤 안드로이드로 간다).
+# connsys·GPUEB 묶음이 비었거나 틀리면 어느 모드든 그 묶음을 쓰는 노드만 끄고 켠다(예약 영역은 모두 LK 것이라 안전하다).
 import os
 import sys
 t = sys.argv[1]; dtb = sys.argv[2]
@@ -57,9 +62,9 @@ static char tb375fc_lk_bootreason[24];
 /*
  * The bootloader's own tree, kept as it was handed over. Once the built-in tree is used
  * nothing reserves it, so it is reserved here and shown read-only, root only, as
- * /sys/firmware/buntos/lk_fdt (it carries device identifiers). User space compares what
- * LK fills in (memory, reserved regions, firmware addresses, the fuse copy) with the
- * built-in tree before the kernel merges them.
+ * /sys/firmware/buntos/lk_fdt (it carries device identifiers). Changed 2026-12-11: with the
+ * tree a boot used (/sys/firmware/fdt), it lets tests/merge-check.sh show what a new built-in
+ * tree would merge into on this device before that kernel is flashed.
  */
 static phys_addr_t tb375fc_lk_fdt_phys __initdata;
 static int tb375fc_lk_fdt_size __initdata;
@@ -199,26 +204,32 @@ static int __init tb375fc_lk_fdt_init(void)
 late_initcall(tb375fc_lk_fdt_init);
 
 /*
- * The values LK fills in for this device (installer and recovery design 3.1 (2)). The built-in
- * tree carries what LK wrote on the reference tablet (gen_dts.py). A writable copy of it takes
- * this device's values from the bootloader's tree instead, so that one boot image fits other
- * units: memory, LK's carve-outs in /reserved-memory (but its framebuffer and pstore, which the
- * board tree has), the connsys and GPUEB firmware addresses and the fuse copy. All or nothing:
- * every value is read and checked before the copy changes, and when one is missing or does not
- * fit the built-in tree is used as it is, as before. The copy is not __initdata because
+ * The values LK fills in for this device (installer and recovery design 3.1 (2)). A writable
+ * copy of the built-in tree takes them from the bootloader's tree, so that one boot image fits
+ * other units: memory, LK's carve-outs in /reserved-memory (but its framebuffer and pstore,
+ * which the board tree has), the connsys and GPUEB firmware addresses and the fuse copy. Every
+ * value is read and checked before the copy changes. The copy is not __initdata because
  * /sys/firmware/fdt reads it after boot. Its size is the built-in tree's plus 64 KiB.
  *
  * Changed 2026-12-11: outside normal boot (mode 0) LK starts less firmware. In recovery (2) and
  * power-off charging (8, 9) it starts no connsys, and then leaves its values out or zero (in
  * recovery the stock tree's one-cell 0 emi-addr and no wifi memory-region, seen on #381) and
  * does not carve out its memory. GPUEB was filled in even in recovery on the reference tablet;
- * a mode that leaves it empty is handled the same way. The rest still fits this
- * device, so memory, carve-outs and the fuse copy are merged, and whatever uses a group LK left
- * empty is turned off: its built-in values point at memory this tree no longer reserves. Such a
- * group goes back to the board tree's values (emi-addr 0, no GPUEB memory, no wifi
- * memory-region). A group LK did fill in is checked and merged as in normal boot. In normal
- * boot, or when the mode is unknown, every value is still needed. This is what the stock
- * recovery kernel gets: it boots with LK's tree as it is.
+ * a mode that leaves it empty is handled the same way. Whatever uses a group LK left empty is
+ * turned off, and the group goes back to the board tree's values (emi-addr 0, no GPUEB memory,
+ * no wifi memory-region). A group LK did fill in is checked and merged as in normal boot. This
+ * is what the stock recovery kernel gets: it boots with LK's tree as it is.
+ *
+ * Changed 2026-12-11 (device values out of the built-in tree): until now the built-in tree
+ * carried what LK wrote on the reference tablet, and any value that did not fit meant booting
+ * that tree as it is. It carries no device's values any more, so it is never booted as it is:
+ * - memory, carve-outs and the fuse copy must come from LK. Without them nothing is safe to
+ *   boot with (the kernel would map firmware memory, and the thermal sensors would have no
+ *   calibration), so tb375fc_merged_fdt() restarts and LK goes back to Android after seven tries.
+ * - a connsys or GPUEB group LK left empty or filled in wrongly (a bad length, half of a group)
+ *   is turned off with its users in any mode, which is safe because every carve-out is LK's.
+ *   It warns unless the mode is one where LK leaves groups empty. Before, in normal boot such a
+ *   group made the whole merge fall back.
  */
 #define TB375FC_FDT_SIZE @FDT_SIZE@
 #define TB375FC_MAX_CARVEOUTS 96
@@ -257,7 +268,11 @@ static bool __init tb375fc_cells_2_2(const void *fdt, int node)
 	return a && s && fdt32_to_cpu(*a) == 2 && fdt32_to_cpu(*s) == 2;
 }
 
-/* Like gen_dts.py: '_' becomes '-', lower case, and the address as the unit address */
+/*
+ * LK's name with '_' as '-', in lower case, and the address as the unit address, the names the
+ * reference tablet's carve-outs had in the built-in tree. Changed 2026-12-11: gen_dts.py, which
+ * wrote them there, is gone with them.
+ */
 static int __init tb375fc_carveout_name(char *out, int size, const char *lk_name, u64 addr)
 {
 	int n, i;
@@ -328,49 +343,56 @@ static void *__init tb375fc_merge_lk(const void *builtin, const void *lk)
 	int connsys, gpueb, gpueb_size_set;
 	struct tb375fc_carveout c;
 	const fdt32_t *ph;
-	const char *what;
+	const char *what, *connsys_what = "connsys emi-addr";
 	u32 mode, wifi_lk = 0, wifi_ph = 0;
-	bool partial;
-	char name[96];
+	bool partial, connsys_on, gpueb_on;
+	char name[96], mode_name[16];
 	void *dst = tb375fc_fdt;
 
 	if (!lk) {
-		pr_warn("buntos: no tree from the bootloader, the built-in tree is used as it is\\n");
+		/* Changed 2026-12-11: nothing to fall back to any more */
+		pr_warn("buntos: cannot boot: no tree from the bootloader, restarting\\n");
 		return NULL;
 	}
 	if (fdt_check_header(lk) || fdt_check_header(builtin))
 		TB375FC_FAIL("tree header", -FDT_ERR_BADSTRUCTURE);
 	if (!tb375fc_cells_2_2(lk, 0) || !tb375fc_cells_2_2(builtin, 0))
 		TB375FC_FAIL("root #address-cells, #size-cells", -FDT_ERR_BADNCELLS);
-	/* Changed 2026-12-11: only a known mode other than normal may leave groups empty */
+	/* Changed 2026-12-11: only a known mode other than normal leaves groups empty on purpose */
 	mode = tb375fc_lk_bootmode_of(lk);
 	partial = mode != 0 && mode != U32_MAX;
 
-	/* Read and check every value first */
+	/* Read and check every value first: memory, the fuse copy and the carve-outs must be there */
 	node = fdt_node_offset_by_prop_value(lk, -1, "device_type", "memory", sizeof("memory"));
 	mem = tb375fc_prop(lk, node, "reg", 16, 16 * 16, &mem_len);
 	if (!mem || mem_len % 16)
 		TB375FC_FAIL("memory reg", -FDT_ERR_BADVALUE);
-	/* Changed 2026-12-11: connsys and GPUEB may be empty outside normal boot, never half filled */
-	connsys = tb375fc_lk_u64(lk, fdt_path_offset(lk, "/consys@18000000"), "emi-addr", &emi);
-	if (connsys < 0 || (!connsys && !partial))
-		TB375FC_FAIL("connsys emi-addr", connsys < 0 ? connsys : -FDT_ERR_NOTFOUND);
-	node = fdt_path_offset(lk, "/soc/gpueb@13c00000");
-	gpueb = tb375fc_lk_u64(lk, node, "gpueb_mem_addr", &gpueb_addr);
-	gpueb_size_set = tb375fc_lk_u64(lk, node, "gpueb_mem_size", &gpueb_size);
-	if (gpueb < 0 || gpueb_size_set < 0 || gpueb != gpueb_size_set || (!gpueb && !partial))
-		TB375FC_FAIL("GPUEB memory", gpueb < 0 ? gpueb : gpueb_size_set < 0 ? gpueb_size_set : -FDT_ERR_NOTFOUND);
 	node = fdt_path_offset(lk, "/chosen");
 	devinfo = tb375fc_prop(lk, node, "atag,devinfo", 1, TB375FC_FDT_SIZE, &devinfo_len);
 	if (!devinfo)
 		TB375FC_FAIL("fuse copy", -FDT_ERR_NOTFOUND);
-	if (connsys) {
+	/*
+	 * Changed 2026-12-11: connsys and GPUEB are each 1 (filled in), 0 (left empty) or a libfdt
+	 * error (filled in wrongly). Anything but 1 turns the group off further down instead of
+	 * stopping the merge.
+	 */
+	connsys = tb375fc_lk_u64(lk, fdt_path_offset(lk, "/consys@18000000"), "emi-addr", &emi);
+	if (connsys > 0) {
 		node = fdt_path_offset(lk, "/wifi@18000000");
 		ph = tb375fc_prop(lk, node, "memory-region", 4, 4, NULL);
 		wifi_lk = ph ? fdt32_to_cpu(*ph) : 0;
-		if (!wifi_lk || wifi_lk == (u32)-1)
-			TB375FC_FAIL("wifi memory-region", -FDT_ERR_BADPHANDLE);
+		if (!wifi_lk || wifi_lk == (u32)-1) {
+			wifi_lk = 0;
+			connsys = -FDT_ERR_BADPHANDLE;
+			connsys_what = "wifi memory-region";
+		}
 	}
+	node = fdt_path_offset(lk, "/soc/gpueb@13c00000");
+	gpueb = tb375fc_lk_u64(lk, node, "gpueb_mem_addr", &gpueb_addr);
+	gpueb_size_set = tb375fc_lk_u64(lk, node, "gpueb_mem_size", &gpueb_size);
+	/* Both or neither: a bad size, or one of the two without the other, is the group's error */
+	if (gpueb >= 0 && gpueb != gpueb_size_set)
+		gpueb = gpueb_size_set < 0 ? gpueb_size_set : -FDT_ERR_BADVALUE;
 
 	res = fdt_path_offset(lk, "/reserved-memory");
 	if (!tb375fc_cells_2_2(lk, res))
@@ -379,7 +401,7 @@ static void *__init tb375fc_merge_lk(const void *builtin, const void *lk)
 		const char *nm = fdt_get_name(lk, node, NULL);
 		const void *reg = tb375fc_prop(lk, node, "reg", 16, 16, NULL);
 
-		/* gen_dts.py takes the same nodes: one 16-byte reg, not the board tree's two */
+		/* One 16-byte reg; the board tree has LK's framebuffer and pstore already */
 		if (!nm || !reg || !strcmp(nm, "mblock-14-framebuffer") || !strcmp(nm, "mblock-2-pstore"))
 			continue;
 		if (n == TB375FC_MAX_CARVEOUTS)
@@ -400,8 +422,13 @@ static void *__init tb375fc_merge_lk(const void *builtin, const void *lk)
 		TB375FC_FAIL("carve-outs (none)", -FDT_ERR_NOTFOUND);
 	for (i = j = 0; i < n; i++)
 		j += tb375fc_carveouts[i].wifi;
-	if (connsys && j != 1)
-		TB375FC_FAIL("wifi carve-out", -FDT_ERR_NOTFOUND);
+	if (connsys > 0 && j != 1) {
+		connsys = -FDT_ERR_NOTFOUND;
+		connsys_what = "wifi carve-out";
+	}
+	/* Changed 2026-12-11: from here on a group is either merged or off */
+	connsys_on = connsys > 0;
+	gpueb_on = gpueb > 0;
 
 	/* Then change the copy */
 	err = fdt_open_into(builtin, dst, TB375FC_FDT_SIZE);
@@ -411,11 +438,11 @@ static void *__init tb375fc_merge_lk(const void *builtin, const void *lk)
 	err = node < 0 ? node : fdt_setprop(dst, node, "reg", mem, mem_len);
 	if (err)
 		TB375FC_FAIL("memory reg", err);
-	/* Changed 2026-12-11: an empty group gets the board tree's values back */
+	/* Changed 2026-12-11: a group that is off gets the board tree's values back */
 	node = fdt_node_offset_by_compatible(dst, -1, "mediatek,mt6897-consys");
 	if (node < 0)
 		err = node;
-	else if (connsys)
+	else if (connsys_on)
 		err = fdt_setprop(dst, node, "emi-addr", emi, 8);
 	else
 		err = fdt_setprop_u64(dst, node, "emi-addr", 0);
@@ -424,13 +451,13 @@ static void *__init tb375fc_merge_lk(const void *builtin, const void *lk)
 	node = fdt_node_offset_by_compatible(dst, -1, "mediatek,mt6897-gpufreq");
 	if (node < 0)
 		err = node;
-	else if (gpueb)
+	else if (gpueb_on)
 		err = fdt_setprop(dst, node, "gpueb_mem_addr", gpueb_addr, 8);
 	else
 		err = tb375fc_delprop(dst, node, "gpueb_mem_addr");
 	if (!err)
-		err = gpueb ? fdt_setprop(dst, node, "gpueb_mem_size", gpueb_size, 8) :
-			      tb375fc_delprop(dst, node, "gpueb_mem_size");
+		err = gpueb_on ? fdt_setprop(dst, node, "gpueb_mem_size", gpueb_size, 8) :
+				 tb375fc_delprop(dst, node, "gpueb_mem_size");
 	if (err)
 		TB375FC_FAIL("GPUEB memory", err);
 	node = fdt_path_offset(dst, "/chosen");
@@ -438,12 +465,12 @@ static void *__init tb375fc_merge_lk(const void *builtin, const void *lk)
 	if (err)
 		TB375FC_FAIL("fuse copy", err);
 
-	/* The wifi carve-out keeps the built-in tree's phandle; a tree without one gets a new one */
+	/* The wifi carve-out keeps a phandle the built-in tree gives wifi; a tree without one gets a new one */
 	node = fdt_node_offset_by_compatible(dst, -1, "mediatek,mt6897-wifi");
 	if (node < 0)
 		TB375FC_FAIL("wifi node", node);
 	/* Changed 2026-12-11: only with connsys; otherwise no carve-out is the wifi one */
-	if (connsys) {
+	if (connsys_on) {
 		ph = tb375fc_prop(dst, node, "memory-region", 4, 4, NULL);
 		wifi_ph = ph ? fdt32_to_cpu(*ph) : 0;
 		err = wifi_ph ? 0 : fdt_generate_phandle(dst, &wifi_ph);
@@ -451,7 +478,11 @@ static void *__init tb375fc_merge_lk(const void *builtin, const void *lk)
 			TB375FC_FAIL("wifi phandle", err);
 	}
 
-	/* Drop the reference tablet's carve-outs (gen_dts.py names them mblock-*) */
+	/*
+	 * Drop the built-in tree's own mblock-* carve-outs. Changed 2026-12-11: the built-in tree
+	 * should have none any more (build-test.sh stops on them); an older one had the reference
+	 * tablet's.
+	 */
 	res = fdt_path_offset(dst, "/reserved-memory");
 	if (!tb375fc_cells_2_2(dst, res))
 		TB375FC_FAIL("built-in /reserved-memory", res < 0 ? res : -FDT_ERR_BADNCELLS);
@@ -473,6 +504,8 @@ static void *__init tb375fc_merge_lk(const void *builtin, const void *lk)
 
 	for (i = 0; i < n; i++) {
 		const struct tb375fc_carveout *e = &tb375fc_carveouts[i];
+		/* Changed 2026-12-11: a wifi carve-out found before connsys was turned off is a plain one */
+		bool wifi = connsys_on && e->wifi;
 
 		err = tb375fc_carveout_name(name, sizeof(name), fdt_get_name(lk, e->node, NULL), e->addr);
 		if (err)
@@ -483,27 +516,27 @@ static void *__init tb375fc_merge_lk(const void *builtin, const void *lk)
 		err = fdt_setprop(dst, node, "reg", fdt_getprop(lk, e->node, "reg", NULL), 16);
 		if (!err && fdt_getprop(lk, e->node, "no-map", NULL))
 			err = fdt_setprop_empty(dst, node, "no-map");
-		if (!err && e->wifi)
+		if (!err && wifi)
 			err = fdt_setprop_string(dst, node, "compatible", "shared-dma-pool");
-		if (!err && e->wifi)
+		if (!err && wifi)
 			err = fdt_setprop_u32(dst, node, "phandle", wifi_ph);
 		if (err)
 			TB375FC_FAIL("carve-out", err);
 	}
 	/*
-	 * Changed 2026-12-11: without connsys the wifi memory-region would point at the removed
-	 * built-in carve-out, so it goes, and the users of connsys are turned off.
+	 * Changed 2026-12-11: without connsys the wifi memory-region would point at a carve-out
+	 * that is not there, so it goes, and the users of connsys are turned off.
 	 */
 	node = fdt_node_offset_by_compatible(dst, -1, "mediatek,mt6897-wifi");
 	if (node < 0)
 		err = node;
-	else if (connsys)
+	else if (connsys_on)
 		err = fdt_setprop_u32(dst, node, "memory-region", wifi_ph);
 	else
 		err = tb375fc_delprop(dst, node, "memory-region");
 	if (err)
 		TB375FC_FAIL("wifi memory-region", err);
-	if (!connsys) {
+	if (!connsys_on) {
 		err = tb375fc_disable(dst, "mediatek,mt6897-consys");
 		if (!err)
 			err = tb375fc_disable(dst, "mediatek,mt6897-wifi");
@@ -513,7 +546,7 @@ static void *__init tb375fc_merge_lk(const void *builtin, const void *lk)
 			TB375FC_FAIL("connsys off", err);
 	}
 	/* Changed 2026-12-11: the GPU's clocks and power domain are the GPUEB's */
-	if (!gpueb) {
+	if (!gpueb_on) {
 		err = tb375fc_disable(dst, "mediatek,mt6897-gpufreq");
 		if (!err)
 			err = tb375fc_disable(dst, "mediatek,mt6897-mali");
@@ -524,37 +557,75 @@ static void *__init tb375fc_merge_lk(const void *builtin, const void *lk)
 	if (err)
 		TB375FC_FAIL("packed tree", err);
 	/*
-	 * Changed 2026-12-11: the normal boot line is as before; other modes say what is off.
+	 * Changed 2026-12-11: a group that is off says why, unless the mode is one where LK leaves
+	 * it empty. These come only now, once the merge has gone through.
+	 */
+	if (connsys < 0)
+		pr_warn("buntos: connsys, Wi-Fi and Bluetooth are off: the bootloader's %s did not fit (%d)\\n",
+			connsys_what, connsys);
+	else if (!connsys && !partial)
+		pr_warn("buntos: connsys, Wi-Fi and Bluetooth are off: the bootloader left the connsys emi-addr empty\\n");
+	if (gpueb < 0)
+		pr_warn("buntos: GPUEB and the GPU are off: the bootloader's GPUEB memory did not fit (%d)\\n", gpueb);
+	else if (!gpueb && !partial)
+		pr_warn("buntos: GPUEB and the GPU are off: the bootloader left the GPUEB memory empty\\n");
+	/*
+	 * Changed 2026-12-11: the normal boot line is as before; otherwise it says what is off.
 	 * "merged", not "too", which read as "off too" in the first check.
 	 */
-	if (connsys && gpueb)
+	if (connsys_on && gpueb_on) {
 		pr_info("buntos: the bootloader's memory, %d carve-outs, connsys, GPUEB and fuse values are in the tree\\n", n);
-	else
-		pr_info("buntos: boot mode %u: the bootloader's memory, %d carve-outs and fuse values are in the tree; connsys %s, GPUEB %s\\n",
-			mode, n, connsys ? "merged" : "off", gpueb ? "merged" : "off");
+	} else {
+		if (mode == U32_MAX)
+			snprintf(mode_name, sizeof(mode_name), "unknown");
+		else
+			snprintf(mode_name, sizeof(mode_name), "%u", mode);
+		pr_info("buntos: boot mode %s: the bootloader's memory, %d carve-outs and fuse values are in the tree; connsys %s, GPUEB %s\\n",
+			mode_name, n, connsys_on ? "merged" : "off", gpueb_on ? "merged" : "off");
+	}
 	return dst;
 
 fail:
-	pr_warn("buntos: the built-in tree is used as it is: the bootloader's %s did not fit (%d)\\n", what, err);
+	/* Changed 2026-12-11: the built-in tree has no device values to fall back to */
+	pr_warn("buntos: cannot boot: the bootloader's %s did not fit (%d), restarting\\n", what, err);
 	return NULL;
+}
+
+/*
+ * Changed 2026-12-11 (device values out of the built-in tree): the merged copy, or a restart.
+ * The built-in tree has no device's memory map or fuse copy, so it is never booted as it is.
+ * The psci driver is not up this early, so the firmware is asked directly: PSCI SYSTEM_RESET
+ * over SMC, the method in the tree, the call the psci driver makes for a normal reboot. LK
+ * counts each try against slot b and goes back to Android after seven.
+ */
+static void *__init tb375fc_merged_fdt(const void *builtin, const void *lk)
+{
+	struct arm_smccc_res res;
+	void *fdt = tb375fc_merge_lk(builtin, lk);
+
+	if (fdt)
+		return fdt;
+	arm_smccc_smc(PSCI_0_2_FN_SYSTEM_RESET, 0, 0, 0, 0, 0, 0, 0, &res);
+	/* Only if the firmware refuses: wait here rather than boot without a memory map */
+	for (;;)
+		wfi();
 }
 
 static void __init setup_machine_fdt(phys_addr_t dt_phys)
 {
 	int size = 0;
-	void *dt_virt = (void *)__tb375fc_dtb;
+	void *dt_virt;
 	const char *name;
 
 	/* Read why the bootloader started before its tree is dropped */
 	tb375fc_lk_boot_info(dt_phys);
 
-	/* Test kernel: use the built-in tree, with this device's values from the bootloader's */
-	if (tb375fc_merge_lk(__tb375fc_dtb, tb375fc_lk_fdt_virt)) {
-		dt_virt = tb375fc_fdt;
-		dt_phys = __pa_symbol(tb375fc_fdt);
-	} else {
-		dt_phys = __pa_symbol(__tb375fc_dtb);
-	}
+	/*
+	 * Test kernel: the built-in tree with this device's values from the bootloader's.
+	 * Changed 2026-12-11: never the built-in tree as it is; tb375fc_merged_fdt() restarts instead.
+	 */
+	dt_virt = tb375fc_merged_fdt(__tb375fc_dtb, tb375fc_lk_fdt_virt);
+	dt_phys = __pa_symbol(tb375fc_fdt);
 
 '''
 old2 = '''	/* Early fixups are done, map the FDT as read-only now */
@@ -572,8 +643,12 @@ assert new1.count('@FDT_SIZE@') == 1
 new1 = new1.replace('@FDT_SIZE@', hex(fdt_size))
 assert s.count(old1) == 1 and s.count(old2) == 1 and s.count(inc) == 1
 # 바뀐 곳(2026-12-09): LK 트리를 내놓는 데 crc32, kobject, sysfs를 더 쓴다
-s = s.replace(inc, inc + '#include <linux/crc32.h>\n#include <linux/ctype.h>\n#include <linux/io.h>\n#include <linux/kobject.h>\n'
-              '#include <linux/libfdt.h>\n#include <linux/sysfs.h>\n#include <linux/unaligned.h>\n')
+# 바뀐 곳(2026-12-11): 합치지 못하면 PSCI로 다시 켠다(arm-smccc, psci). PSCI_0_2_FN_SYSTEM_RESET은 uapi/linux/psci.h에 있고
+# 7.2의 linux/psci.h는 그 헤더를 넣지 않는다. 처음(912a2f2)에는 linux/psci.h만 넣어 맥 빌드에서 setup.c가 컴파일되지 않았다
+# (단위 시험은 kshim.h가 상수를 따로 정의해 못 봤다. 이제 tests/run.sh가 넣은 코드가 쓰는 이름마다 헤더를 본다)
+s = s.replace(inc, inc + '#include <linux/arm-smccc.h>\n#include <linux/crc32.h>\n#include <linux/ctype.h>\n#include <linux/io.h>\n'
+              '#include <linux/kobject.h>\n#include <linux/libfdt.h>\n#include <linux/psci.h>\n#include <linux/sysfs.h>\n'
+              '#include <linux/unaligned.h>\n#include <uapi/linux/psci.h>\n')
 s = s.replace(old1, new1).replace(old2, new2)
 open(p, 'w').write(s)
 # REUSE-IgnoreStart

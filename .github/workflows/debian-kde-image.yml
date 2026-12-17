@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Debian 13 "trixie" + KDE Plasma 6 (Wayland) + GDM3 root file system and Kernel #27 for Lenovo TB375FC (arm64).
+name: Debian 13 KDE image (arm64)
+
+on:
+  push:
+    branches: [debian-kde]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: debian-kde-image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kernel:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 240
+    env:
+      BUNTOS_BUILD_DIR: ${{ github.workspace }}/../kbuild
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q flex bison bc libssl-dev libelf-dev dwarves cpio kmod lz4 device-tree-compiler zstd \
+            build-essential libdw-dev debhelper dpkg-dev fakeroot rsync busybox-static file mkbootimg python3
+      - name: Build kernel deb and boot_b image
+        run: |
+          set -o pipefail
+          tools/debian/kernel-deb.sh out 2>&1 | tee kernel-build.log | grep -E 'error|warning:|kernel |\.deb' | tail -n 80
+          tools/debian/boot-img.sh out 2>&1 | tee -a kernel-build.log | tail -n 80
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kernel-b27-arm64
+          path: out/
+      - name: Build log on failure
+        if: failure()
+        run: tail -n 200 kernel-build.log || true
+
+  mesa:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 300
+    container: debian:trixie
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build Mesa (panfrost, panvk)
+        run: tools/debian/mesa-panfrost.sh out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mesa-trixie-arm64
+          path: out/
+      - name: Build log on failure
+        if: failure()
+        run: tail -n 200 out/build.log || true
+
+  rootfs-kde:
+    needs: [kernel, mesa]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    container:
+      image: debian:trixie
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: kernel-b27-arm64
+          path: debs
+      - uses: actions/download-artifact@v4
+        with:
+          name: mesa-trixie-arm64
+          path: debs
+      - name: Tools
+        run: |
+          apt-get update -q
+          apt-get install -y -q --no-install-recommends mmdebstrap e2fsprogs pigz zstd debian-archive-keyring ca-certificates
+      - name: Build KDE Plasma 6 root file system
+        run: tools/debian/rootfs-trixie-kde.sh debs out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tb375fc-trixie-kde-rootfs
+          path: out/
+          compression-level: 0

@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 buntOS contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# TB375FC: 전원 키의 알림 방식(패치 0257의 power_key_report)을 input 그룹이 쓸 수 있게 연다. 기본값 click은 뗄 때의
+# 짧은 누름만 알리고 깨운 누름은 알리지 않아(패치 0186), 키를 가진 컴포지터가 없을 때 logind가 받아도 깨운 누름에
+# 다시 잠들지 않는다. 컴포지터(bunt-comp)는 전원 메뉴를 쓰려고 전원 키를 logind에게서 가진 동안만 press로 바꿔
+# 길게 누르기를 재고, 놓거나 끝날 때 click으로 되돌린다(comp/src/idle.rs의 PressReport). 그동안 깨운 누름은
+# 컴포지터가 거른다(WAKE_PRESS_GRACE).
+#
+# - 첫 계정은 input 그룹에 든다(buntd-setup). 로그인 화면의 컴포지터(_greetd)는 들지 않아 click 그대로 쓴다: 짧은
+#   누름은 되고 전원 메뉴만 없다.
+# - 컴포지터가 죽으면 press가 남는다. 다음 컴포지터가 키를 가질 때 다시 맞춘다.
+# - 10초 누르면 꺼지는 드라이버의 안전장치는 이 값과 상관없이 그대로다. 충전 화면과 복구 메뉴는 root로 이 값을
+#   스스로 press로 둔다.
+# - 드라이버가 붙은 뒤에 속성이 생기므로 bind도 본다.
+ACTION=="add|bind", SUBSYSTEM=="platform", DRIVER=="mtk-pmic-keys", RUN+="/usr/bin/chgrp input %S%p/power_key_report", RUN+="/usr/bin/chmod 0664 %S%p/power_key_report"

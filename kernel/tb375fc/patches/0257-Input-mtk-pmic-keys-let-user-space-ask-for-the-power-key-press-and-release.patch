@@ -1,0 +1,102 @@
+From: buntOS contributors
+Subject: [PATCH] Input: mtk-pmic-keys: let user space ask for the power key's press and release
+
+With mediatek,power-key-hold-sec the power key reports only a click, when it
+is let go, and nothing for a longer press. A charging screen that runs while
+the tablet is off has to see the press itself, to start the system after the
+key has been held for two seconds as other tablets do.
+
+Add power_key_report. It reads "click", the behaviour logind needs, and can
+be set to "press", which reports the press and release as they happen. The
+kernel still powers off after the hold time either way.
+
+---
+diff --git a/drivers/input/keyboard/mtk-pmic-keys.c b/drivers/input/keyboard/mtk-pmic-keys.c
+--- a/drivers/input/keyboard/mtk-pmic-keys.c
++++ b/drivers/input/keyboard/mtk-pmic-keys.c
+@@ -217,6 +217,9 @@
+ 	bool woke;
+ 	bool suspended;
+ 	ktime_t wake_press_end;
++
++	/* Set through power_key_report: report the press and release as they happen */
++	bool report_press;
+ };
+ 
+ enum mtk_pmic_keys_lp_mode {
+@@ -367,12 +370,22 @@
+ 		mod_delayed_work(system_dfl_wq, &keys->hold_work,
+ 				 msecs_to_jiffies(keys->hold_ms -
+ 						  MTK_PMIC_HOLD_SYNC_MS));
++		if (READ_ONCE(keys->report_press)) {
++			input_report_key(keys->input_dev, keycode, 1);
++			input_sync(keys->input_dev);
++		}
+ 		return;
+ 	}
+ 
+ 	cancel_delayed_work_sync(&keys->hold_work);
+ 	pm_relax(keys->dev);
+ 
++	if (READ_ONCE(keys->report_press)) {
++		input_report_key(keys->input_dev, keycode, 0);
++		input_sync(keys->input_dev);
++		return;
++	}
++
+ 	/* Waking the system must not put it back to sleep */
+ 	if (keys->woke || !keys->pressed_at ||
+ 	    ktime_ms_delta(now, keys->pressed_at) > MTK_PMIC_CLICK_MAX_MS)
+@@ -658,12 +671,52 @@
+ 	return 0;
+ }
+ 
++/*
++ * "click" (the default) reports a short press when it is let go, which is what
++ * logind wants. "press" reports the press and release as they happen, for a
++ * program that times the hold itself, such as a charging screen. The kernel
++ * still powers off after the hold time in both.
++ */
++static ssize_t power_key_report_show(struct device *dev,
++				     struct device_attribute *attr, char *buf)
++{
++	struct mtk_pmic_keys *keys = dev_get_drvdata(dev);
++
++	return sysfs_emit(buf, "%s\n",
++			  READ_ONCE(keys->report_press) ? "press" : "click");
++}
++
++static ssize_t power_key_report_store(struct device *dev,
++				      struct device_attribute *attr,
++				      const char *buf, size_t count)
++{
++	struct mtk_pmic_keys *keys = dev_get_drvdata(dev);
++
++	if (!keys->hold_ms)
++		return -EOPNOTSUPP;
++	if (sysfs_streq(buf, "press"))
++		WRITE_ONCE(keys->report_press, true);
++	else if (sysfs_streq(buf, "click"))
++		WRITE_ONCE(keys->report_press, false);
++	else
++		return -EINVAL;
++	return count;
++}
++static DEVICE_ATTR_RW(power_key_report);
++
++static struct attribute *mtk_pmic_keys_attrs[] = {
++	&dev_attr_power_key_report.attr,
++	NULL
++};
++ATTRIBUTE_GROUPS(mtk_pmic_keys);
++
+ static struct platform_driver pmic_keys_pdrv = {
+ 	.probe = mtk_pmic_keys_probe,
+ 	.driver = {
+ 		   .name = "mtk-pmic-keys",
+ 		   .of_match_table = of_mtk_pmic_keys_match_tbl,
+ 		   .pm = pm_sleep_ptr(&mtk_pmic_keys_pm_ops),
++		   .dev_groups = mtk_pmic_keys_groups,
+ 	},
+ };
+ 
