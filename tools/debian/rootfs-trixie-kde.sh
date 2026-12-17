@@ -45,7 +45,7 @@ pkgs=(
   xdg-desktop-portal-kde kde-spectacle polkit-kde-agent-1
   fonts-noto-core fonts-noto-color-emoji
   # touch keyboard & Vietnamese IME
-  maliit-keyboard ibus ibus-wayland ibus-unikey
+  maliit-keyboard qtwayland5 libxcb-cursor0 ibus ibus-wayland ibus-unikey
   # network, audio, bluetooth, sensors, hardware probes
   network-manager wpasupplicant iw rfkill bluez pipewire-audio wireplumber
   libspa-0.2-bluetooth rtkit alsa-utils alsa-ucm-conf iio-sensor-proxy
@@ -78,6 +78,7 @@ test -f "$root/usr/lib/firmware/arm/mali/arch11.8/mali_csffw.bin" || test -f "$r
   || { echo "stop: no Mali G615 firmware (arm/mali/arch11.8) in the image" >&2; exit 1; }
 test -d "$root/usr/lib/modules/$krel" || { echo "stop: no modules for $krel" >&2; exit 1; }
 test -f "$root/usr/share/wayland-sessions/plasma.desktop" || { echo "stop: missing plasma.desktop" >&2; exit 1; }
+test -f "$root/usr/lib/aarch64-linux-gnu/qt5/plugins/platforms/libqwayland-generic.so" || { echo "stop: missing qtwayland5 plugin for maliit-keyboard" >&2; exit 1; }
 test "$(cat "$root/etc/X11/default-display-manager")" = "/usr/sbin/gdm3" || { echo "stop: default-display-manager is not gdm3" >&2; exit 1; }
 ! grep -q '^sddm	' "$work/packages.tsv" || { echo "stop: sddm must not be installed" >&2; exit 1; }
 ! grep -q '^power-profiles-daemon	' "$work/packages.tsv" || { echo "stop: power-profiles-daemon must not be installed alongside tuned-ppd" >&2; exit 1; }

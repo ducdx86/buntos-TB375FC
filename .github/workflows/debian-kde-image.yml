@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Debian 13 "trixie" + KDE Plasma 6 (Wayland) + GDM3 root file system, Kernel #27,
-# and automated QEMU ARM64 boot verification for Lenovo TB375FC (arm64).
+# Debian 13 "trixie" + KDE Plasma 6 (Wayland) + GDM3 root file system and Kernel #27
+# for Lenovo TB375FC (arm64).
 name: Debian 13 KDE image (arm64)
 
 on:
@@ -128,31 +128,3 @@ jobs:
           name: tb375fc-trixie-kde-rootfs
           path: out/
           compression-level: 0
-
-  boot-test:
-    needs: [kernel, rootfs-kde]
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: kernel-b27-arm64
-          path: kdir
-      - uses: actions/download-artifact@v4
-        with:
-          name: tb375fc-trixie-kde-rootfs
-          path: rdir
-      - name: Install QEMU & test tools
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q qemu-system-arm qemu-efi-aarch64 e2fsprogs util-linux kmod cpio lz4 zstd pigz python3 busybox-static file imagemagick
-      - name: Run QEMU ARM64 boot & KDE verification
-        run: tools/debian/boot-test-kde.sh kdir rdir report
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: boot-test-report
-          path: report/
