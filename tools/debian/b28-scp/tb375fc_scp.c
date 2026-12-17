@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+﻿// SPDX-License-Identifier: GPL-2.0-only
 /*
  * TB375FC (MT6897) SCP sensor hub: ambient light as an IIO device.
  *
@@ -10,7 +10,7 @@
  * stage=0  take the 26 MHz vote, log handoff/core/mailbox state, give the vote back
  * stage=1  + start the core if needed, wait for platform READY, logger handoff, clock sync
  * stage=2  + sensor-hub READY, ring registration, sensor list
- * stage=3  + enable light & accel, IIO devices tb375fc-als and tb375fc-accel, poll every poll_ms
+ * stage=3  + enable light, accel & gyro, IIO devices tb375fc-als, tb375fc-accel, tb375fc-gyro, poll every poll_ms
  */
 #include <linux/arm-smccc.h>
 #include <linux/delay.h>
@@ -37,6 +37,12 @@ MODULE_PARM_DESC(enable_accel, "expose icm4n607 accelerometer as tb375fc-accel")
 static unsigned int accel_period_ms = 200;
 module_param(accel_period_ms, uint, 0444);
 MODULE_PARM_DESC(accel_period_ms, "accelerometer sample period on the sensor hub");
+static bool enable_gyro = true;
+module_param(enable_gyro, bool, 0444);
+MODULE_PARM_DESC(enable_gyro, "expose icm4n607 gyroscope as tb375fc-gyro");
+static unsigned int gyro_period_ms = 200;
+module_param(gyro_period_ms, uint, 0444);
+MODULE_PARM_DESC(gyro_period_ms, "gyroscope sample period on the sensor hub");
 
 #define SIP_SCP_DVFS	0xc2000232
 #define SIP_SCP_CTRL	0xc2000528
@@ -84,6 +90,7 @@ MODULE_PARM_DESC(accel_period_ms, "accelerometer sample period on the sensor hub
 #define CMD_LIST	5
 #define CMD_SHARE	11
 #define TYPE_ACCEL	1
+#define TYPE_GYRO	4
 #define TYPE_LIGHT	5
 
 #define LOG_MAGIC	0x4c4f4701
@@ -113,10 +120,11 @@ struct scp {
 	bool voted, mux_changed;
 	u32 saved_mux, osc_cal;
 	u8 seq;
-	u32 light_gain, accel_gain;
-	s32 light_raw, accel_raw[3];
+	u32 light_gain, accel_gain, gyro_gain;
+	s32 light_raw, accel_raw[3], gyro_raw[3];
 	bool light_on, resume_light, have_sample;
 	bool accel_on, resume_accel, have_accel;
+	bool gyro_on, resume_gyro, have_gyro;
 	struct mutex lock;
 	struct delayed_work poll;
 	struct platform_device *pdev;
@@ -526,6 +534,8 @@ static void read_list(struct scp *s, u32 head)
 			s->light_gain = e[1];
 		else if ((e[0] & 0xff) == TYPE_ACCEL)
 			s->accel_gain = e[1];
+		else if ((e[0] & 0xff) == TYPE_GYRO)
+			s->gyro_gain = e[1];
 		tail = (tail + 40) % cap;
 		n++;
 	}
@@ -596,6 +606,18 @@ static int accel_enable(struct scp *s, bool on)
 	return ret;
 }
 
+static int gyro_enable(struct scp *s, bool on)
+{
+	u64 p[2] = { (u64)max(gyro_period_ms, 50u) * 1000000ULL, 0 };
+	int ret;
+
+	ret = on ? command(s, TYPE_GYRO, CMD_ENABLE, p, sizeof(p))
+		 : command(s, TYPE_GYRO, CMD_DISABLE, NULL, 0);
+	if (!ret)
+		s->gyro_on = on;
+	return ret;
+}
+
 static void drain_data(struct scp *s)
 {
 	void __iomem *r = ring_at(s, rings[0].phys);
@@ -618,6 +640,11 @@ static void drain_data(struct scp *s)
 				s->accel_raw[1] = (s32)readl(r + RING_HDR + rd + 16);
 				s->accel_raw[2] = (s32)readl(r + RING_HDR + rd + 20);
 				s->have_accel = true;
+			} else if (stype == TYPE_GYRO) {
+				s->gyro_raw[0] = (s32)readl(r + RING_HDR + rd + 12);
+				s->gyro_raw[1] = (s32)readl(r + RING_HDR + rd + 16);
+				s->gyro_raw[2] = (s32)readl(r + RING_HDR + rd + 20);
+				s->have_gyro = true;
 			}
 		}
 		rd = (rd + REC_BYTES) % cap;
@@ -700,6 +727,46 @@ static const struct iio_chan_spec accel_chan[] = {
 	SCP_ACCEL_CH(Z, 2),
 };
 
+static int gyro_read_raw(struct iio_dev *indio, struct iio_chan_spec const *ch,
+			 int *val, int *val2, long mask)
+{
+	switch (mask) {
+	case IIO_CHAN_INFO_RAW:
+		if (ch->scan_index < 0 || ch->scan_index > 2)
+			return -EINVAL;
+		mutex_lock(&scp->lock);
+		if (!scp->have_gyro) {
+			mutex_unlock(&scp->lock);
+			return -EAGAIN;
+		}
+		*val = scp->gyro_raw[ch->scan_index];
+		mutex_unlock(&scp->lock);
+		return IIO_VAL_INT;
+	case IIO_CHAN_INFO_SCALE:
+		*val = 1;
+		*val2 = scp->gyro_gain ? scp->gyro_gain : 1000000;
+		return IIO_VAL_FRACTIONAL;
+	}
+	return -EINVAL;
+}
+
+static const struct iio_info gyro_info = { .read_raw = gyro_read_raw };
+
+#define SCP_GYRO_CH(axis, idx) { \
+	.type = IIO_ANGL_VEL, \
+	.modified = 1, \
+	.channel2 = IIO_MOD_##axis, \
+	.scan_index = idx, \
+	.info_mask_separate = BIT(IIO_CHAN_INFO_RAW), \
+	.info_mask_shared_by_type = BIT(IIO_CHAN_INFO_SCALE), \
+}
+
+static const struct iio_chan_spec gyro_chan[] = {
+	SCP_GYRO_CH(X, 0),
+	SCP_GYRO_CH(Y, 1),
+	SCP_GYRO_CH(Z, 2),
+};
+
 static int pm_event(struct notifier_block *nb, unsigned long ev, void *unused)
 {
 	struct scp *s = container_of(nb, struct scp, pm);
@@ -709,10 +776,13 @@ static int pm_event(struct notifier_block *nb, unsigned long ev, void *unused)
 		mutex_lock(&s->lock);
 		s->resume_light = s->light_on;
 		s->resume_accel = s->accel_on;
+		s->resume_gyro = s->gyro_on;
 		if (s->light_on)
 			light_enable(s, false);
 		if (s->accel_on)
 			accel_enable(s, false);
+		if (s->gyro_on)
+			gyro_enable(s, false);
 		mutex_unlock(&s->lock);
 	} else if (ev == PM_POST_SUSPEND) {
 		mutex_lock(&s->lock);
@@ -720,6 +790,8 @@ static int pm_event(struct notifier_block *nb, unsigned long ev, void *unused)
 			light_enable(s, true);
 		if (s->resume_accel)
 			accel_enable(s, true);
+		if (s->resume_gyro)
+			gyro_enable(s, true);
 		mutex_unlock(&s->lock);
 		schedule_delayed_work(&s->poll, 0);
 	}
@@ -912,6 +984,28 @@ static int __init scp_init(void)
 			pr_warn("tb375fc-scp: could not enable accel sensor\n");
 		}
 	}
+	if (enable_gyro && scp->gyro_gain) {
+		if (!gyro_enable(scp, true)) {
+			struct iio_dev *gyro = devm_iio_device_alloc(&scp->pdev->dev, 0);
+
+			if (gyro) {
+				gyro->name = "tb375fc-gyro";
+				gyro->info = &gyro_info;
+				gyro->channels = gyro_chan;
+				gyro->num_channels = ARRAY_SIZE(gyro_chan);
+				gyro->modes = INDIO_DIRECT_MODE;
+				if (devm_iio_device_register(&scp->pdev->dev, gyro)) {
+					pr_warn("tb375fc-scp: gyro register failed\n");
+					gyro_enable(scp, false);
+				} else {
+					pr_info("tb375fc-scp: gyro sensor up (gain %u)\n",
+						scp->gyro_gain);
+				}
+			}
+		} else {
+			pr_warn("tb375fc-scp: could not enable gyro sensor\n");
+		}
+	}
 	scp->pm.notifier_call = pm_event;
 	register_pm_notifier(&scp->pm);
 	schedule_delayed_work(&scp->poll, msecs_to_jiffies(200));
@@ -942,6 +1036,8 @@ static void __exit scp_exit(void)
 		light_enable(scp, false);
 	if (scp->accel_on)
 		accel_enable(scp, false);
+	if (scp->gyro_on)
+		gyro_enable(scp, false);
 	mutex_unlock(&scp->lock);
 	/* the SCP keeps running until reboot: there is no known way to stop it */
 	unmap_all(scp);
@@ -950,5 +1046,6 @@ static void __exit scp_exit(void)
 
 module_init(scp_init);
 module_exit(scp_exit);
-MODULE_DESCRIPTION("TB375FC SCP sensor hub ambient light and accelerometer");
+MODULE_DESCRIPTION("TB375FC SCP sensor hub ambient light, accelerometer, and gyroscope");
 MODULE_LICENSE("GPL");
+

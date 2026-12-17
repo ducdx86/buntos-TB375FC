@@ -1,4 +1,4 @@
-#!/usr/bin/python3
+﻿#!/usr/bin/python3
 # SPDX-FileCopyrightText: 2026 buntOS contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Suspend for the TB375FC that keeps watching the battery while a charger is in.
@@ -58,6 +58,7 @@ values to files at the given check. On battery "battery_look_s" replaces the loo
 interval and "dry_power_off" only logs the power off.
 """
 
+import fcntl
 import json
 import os
 import select
@@ -118,6 +119,8 @@ NOTE = "/run/buntos-sleep-keys/keys"
 NOTE_MAX_AGE_S = 30
 SUSPEND_STATS = "/sys/power/suspend_stats"
 BACKLIGHT = "/sys/class/backlight"
+LID_DEV = "/sys/devices/platform/gpio-keys/input"
+EVIOCGSW_8 = 0x8008451b
 # The brightness of each backlight while the job runs ({path: value})
 DARK_SAVED = "/run/buntos/charge-sleep-backlight"
 SLEEP_SIGNAL = ("type='signal',sender='org.freedesktop.login1',"
@@ -415,6 +418,23 @@ def capacity():
         return None
 
 
+def lid_closed():
+    """True while the magnetic folio cover is closed (SW_LID = bit 0)."""
+    p = "/dev/input/by-path/platform-gpio-keys-event"
+    try:
+        fd = os.open(p, os.O_RDONLY | os.O_NONBLOCK)
+    except OSError:
+        return False
+    try:
+        buf = bytearray(8)
+        fcntl.ioctl(fd, EVIOCGSW_8, buf)
+        return bool(buf[0] & 1)
+    except OSError:
+        return False
+    finally:
+        os.close(fd)
+
+
 def wake_counts():
     """Events of every wakeup source, by name"""
     base = "/sys/class/wakeup"
@@ -431,6 +451,7 @@ def battery(keys):
     below = OFF_BELOW_PERCENT
     look = test.get("battery_look_s", BATTERY_LOOK_S)
     quiet = []
+    lid_was_closed = lid_closed()
     log("battery: start " + state())
     while True:
         if test_over(test):
@@ -455,12 +476,16 @@ def battery(keys):
         if not arm(wait):
             return plain(keys)
         due = time.time() + wait
+        if lid_closed():
+            lid_was_closed = True
         before = wake_counts()
         slept = sleep_once(keys)
         if slept != "slept":
             return slept
         if key_count() != keys:
             return "key"
+        if lid_was_closed and not lid_closed():
+            return "lid opened"
         if charger_in():
             return "plugged in"
         if time.time() >= due - 1:
@@ -571,6 +596,7 @@ def watch(keys):
     test = load_test()
     check = 0
     busy = 0
+    lid_was_closed = lid_closed()
     log("start: " + state())
     while True:
         if test_over(test):
@@ -596,6 +622,8 @@ def watch(keys):
             disarm()
             plain(keys)
             return "no alarm"
+        if lid_closed():
+            lid_was_closed = True
         due = time.time() + INTERVAL_S
         slept = suspend_guarded(keys) if busy < BUSY_RETRIES else None
         if slept is None:
@@ -612,6 +640,8 @@ def watch(keys):
         busy = 0
 
         early = time.time() < due - 1
+        if lid_was_closed and not lid_closed():
+            return "lid opened"
         if early or key_count() != keys:
             return "woken early" if early else "key"
 

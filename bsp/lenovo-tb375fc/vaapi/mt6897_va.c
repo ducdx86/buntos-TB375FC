@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+﻿// SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 buntOS contributors
 /*
  * VA-API on top of the stateful V4L2 decoder of the MT6897 (mt6897-vdec).
@@ -52,6 +52,7 @@
 #include <va/va.h>
 #include <va/va_backend.h>
 #include <va/va_drmcommon.h>
+#include <va/va_dec_hevc.h>
 
 #define DECODER_NAME	"mt6897-vdec"
 #define MAX_W		4096
@@ -93,9 +94,14 @@ static bool is_h264(VAProfile p)
 	return p == VAProfileH264ConstrainedBaseline || p == VAProfileH264Main || p == VAProfileH264High;
 }
 
+static bool is_hevc(VAProfile p)
+{
+	return p == VAProfileHEVCMain;
+}
+
 static bool profile_ok(VAProfile p)
 {
-	return p == VAProfileVP9Profile0 || is_h264(p);
+	return p == VAProfileVP9Profile0 || is_h264(p) || is_hevc(p);
 }
 
 struct surface {
@@ -142,10 +148,12 @@ struct context {
 	size_t au_len, au_cap;
 	bool failed;
 	VAProfile profile;
-	/* H.264: what the picture being put together brought along */
+	/* H.264 & HEVC: what the picture being put together brought along */
 	VAPictureParameterBufferH264 h264_pic;
 	bool h264_pic_ok, h264_slice_ok, h264_ref_set, h264_refused;
 	unsigned int h264_ref_l0, h264_ref_l1;
+	VAPictureParameterBufferHEVC hevc_pic;
+	bool hevc_pic_ok, hevc_slice_ok, hevc_refused;
 	size_t slice_off[N_SLICE];
 	int nslices;
 };
@@ -397,7 +405,7 @@ static void frame_done(struct driver *d, struct context *c, int ci, int i, uint6
 			continue;
 		if (s->cookie == cookie)
 			hit = s;
-		else if (s->cookie < cookie && !is_h264(c->profile))
+		else if (s->cookie < cookie && !is_h264(c->profile) && !is_hevc(c->profile))
 			s->state = S_FAILED;	/* VP9 frames come in order: this one was skipped */
 	}
 	if (!hit || bad) {
@@ -604,7 +612,8 @@ static VAStatus context_open(struct driver *d, struct context *c)
 	};
 	struct v4l2_event_subscription sub = { .type = V4L2_EVENT_SOURCE_CHANGE };
 	int type = V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE;
-	uint32_t fourcc = is_h264(c->profile) ? V4L2_PIX_FMT_H264 : V4L2_PIX_FMT_VP9;
+	uint32_t fourcc = is_h264(c->profile) ? V4L2_PIX_FMT_H264 :
+			  is_hevc(c->profile) ? V4L2_PIX_FMT_HEVC : V4L2_PIX_FMT_VP9;
 	unsigned int i;
 
 	c->fd = open(d->node, O_RDWR | O_NONBLOCK | O_CLOEXEC);
@@ -744,7 +753,7 @@ static int vp9_parse(const uint8_t *p, size_t len, struct vp9_head *h)
 /* H.264: the stream the decoder wants, from what the application gives */
 
 struct bitw {
-	uint8_t buf[256];
+	uint8_t buf[512];
 	size_t len;
 	uint32_t cur;
 	int nbits;
@@ -796,6 +805,34 @@ static int bw_nal(struct bitw *w, uint8_t header, uint8_t *out, size_t cap)
 	out[o++] = 0;
 	out[o++] = 1;
 	out[o++] = header;
+	for (i = 0; i < w->len; i++) {
+		if (zeros >= 2 && w->buf[i] <= 3) {
+			out[o++] = 3;
+			zeros = 0;
+		}
+		out[o++] = w->buf[i];
+		zeros = w->buf[i] ? 0 : zeros + 1;
+	}
+	return o;
+}
+
+/* Two-byte NAL header (HEVC VPS/SPS/PPS) with start code and emulation prevention */
+static int bw_nal2(struct bitw *w, uint8_t h0, uint8_t h1, uint8_t *out, size_t cap)
+{
+	size_t i, o = 0;
+	int zeros = 0;
+
+	bw_bits(w, 1, 1);
+	while (w->nbits)
+		bw_bits(w, 0, 1);
+	if (w->over || cap < 6 + w->len * 3 / 2)
+		return -1;
+	out[o++] = 0;
+	out[o++] = 0;
+	out[o++] = 0;
+	out[o++] = 1;
+	out[o++] = h0;
+	out[o++] = h1;
 	for (i = 0; i < w->len; i++) {
 		if (zeros >= 2 && w->buf[i] <= 3) {
 			out[o++] = 3;
@@ -1115,6 +1152,357 @@ fail:
 	return -1;
 }
 
+
+/* HEVC: synthesize VPS/SPS/PPS ahead of the raw slice NALs (8-bit 4:2:0 Main) */
+
+static int hevc_level_idc(int w, int h)
+{
+	size_t area = (size_t)w * (size_t)h;
+
+	if (area <= 640u * 480u)
+		return 90;
+	if (area <= 1280u * 720u)
+		return 120;
+	if (area <= 1920u * 1088u)
+		return 123;
+	if (area <= 3840u * 2160u)
+		return 150;
+	return 153;
+}
+
+static void hevc_write_ptl(struct bitw *w, int profile_idc, int level_idc)
+{
+	uint32_t compat = (profile_idc >= 1 && profile_idc <= 31) ? (1u << (31 - profile_idc)) : 0;
+
+	bw_bits(w, 0, 2);				/* general_profile_space */
+	bw_bits(w, 0, 1);				/* general_tier_flag */
+	bw_bits(w, (uint32_t)profile_idc, 5);	/* general_profile_idc */
+	bw_bits(w, compat, 32);			/* general_profile_compatibility_flag */
+	bw_bits(w, 1, 1);				/* general_progressive_source_flag */
+	bw_bits(w, 0, 1);				/* general_interlaced_source_flag */
+	bw_bits(w, 1, 1);				/* general_non_packed_constraint_flag */
+	bw_bits(w, 1, 1);				/* general_frame_only_constraint_flag */
+	bw_bits(w, 0, 22);				/* general_reserved_zero_44bits (hi) */
+	bw_bits(w, 0, 22);				/* general_reserved_zero_44bits (lo) */
+	bw_bits(w, (uint32_t)level_idc, 8);		/* general_level_idc */
+}
+
+static int hevc_vps(const struct context *c, uint8_t *out, size_t cap)
+{
+	struct bitw w = { 0 };
+
+	bw_bits(&w, 0, 4);				/* vps_video_parameter_set_id */
+	bw_bits(&w, 3, 2);				/* vps_base_layer_internal + available */
+	bw_bits(&w, 0, 6);				/* vps_max_layers_minus1 */
+	bw_bits(&w, 0, 3);				/* vps_max_sub_layers_minus1 */
+	bw_bits(&w, 1, 1);				/* vps_temporal_id_nesting_flag */
+	bw_bits(&w, 0xffff, 16);			/* vps_reserved_0xffff_16bits */
+	hevc_write_ptl(&w, 1, hevc_level_idc(c->width, c->height));
+	bw_bits(&w, 0, 1);				/* vps_sub_layer_ordering_info_present_flag */
+	bw_ue(&w, 4);					/* vps_max_dec_pic_buffering_minus1 */
+	bw_ue(&w, 0);					/* vps_max_num_reorder_pics */
+	bw_ue(&w, 0);					/* vps_max_latency_increase_plus1 */
+	bw_bits(&w, 0, 6);				/* vps_max_layer_id */
+	bw_ue(&w, 0);					/* vps_num_layer_sets_minus1 */
+	bw_bits(&w, 0, 1);				/* vps_timing_info_present_flag */
+	bw_bits(&w, 0, 1);				/* vps_extension_flag */
+	return bw_nal2(&w, (uint8_t)(32 << 1), 1, out, cap);
+}
+
+static int hevc_sps(const struct context *c, uint8_t *out, size_t cap)
+{
+	const VAPictureParameterBufferHEVC *p = &c->hevc_pic;
+	struct bitw w = { 0 };
+	uint32_t reorder = p->sps_max_dec_pic_buffering_minus1;
+	uint32_t s, nsets = p->num_short_term_ref_pic_sets;
+
+	if (p->pic_fields.bits.NoPicReorderingFlag)
+		reorder = 0;
+	else if (reorder > 4)
+		reorder = 4;
+
+	bw_bits(&w, 0, 4);				/* sps_video_parameter_set_id */
+	bw_bits(&w, 0, 3);				/* sps_max_sub_layers_minus1 */
+	bw_bits(&w, 1, 1);				/* sps_temporal_id_nesting_flag */
+	hevc_write_ptl(&w, 1, hevc_level_idc(c->width, c->height));
+	bw_ue(&w, 0);					/* sps_seq_parameter_set_id */
+	bw_ue(&w, p->pic_fields.bits.chroma_format_idc);
+	bw_ue(&w, p->pic_width_in_luma_samples);
+	bw_ue(&w, p->pic_height_in_luma_samples);
+	bw_bits(&w, 0, 1);				/* conformance_window_flag */
+	bw_ue(&w, p->bit_depth_luma_minus8);
+	bw_ue(&w, p->bit_depth_chroma_minus8);
+	bw_ue(&w, p->log2_max_pic_order_cnt_lsb_minus4);
+	bw_bits(&w, 0, 1);				/* sps_sub_layer_ordering_info_present_flag */
+	bw_ue(&w, p->sps_max_dec_pic_buffering_minus1);
+	bw_ue(&w, reorder);
+	bw_ue(&w, 0);					/* sps_max_latency_increase_plus1 */
+	bw_ue(&w, p->log2_min_luma_coding_block_size_minus3);
+	bw_ue(&w, p->log2_diff_max_min_luma_coding_block_size);
+	bw_ue(&w, p->log2_min_transform_block_size_minus2);
+	bw_ue(&w, p->log2_diff_max_min_transform_block_size);
+	bw_ue(&w, p->max_transform_hierarchy_depth_inter);
+	bw_ue(&w, p->max_transform_hierarchy_depth_intra);
+	bw_bits(&w, 0, 1);				/* scaling_list_enabled_flag */
+	bw_bits(&w, p->pic_fields.bits.amp_enabled_flag, 1);
+	bw_bits(&w, p->slice_parsing_fields.bits.sample_adaptive_offset_enabled_flag, 1);
+	bw_bits(&w, 0, 1);				/* pcm_enabled_flag */
+
+	bw_ue(&w, nsets);
+	for (s = 0; s < nsets; s++) {
+		int32_t neg[16], pos[16];
+		int nn = 0, np = 0, i, j;
+
+		if (s == 0) {
+			for (i = 0; i < 15; i++) {
+				const VAPictureHEVC *r = &p->ReferenceFrames[i];
+				int32_t d;
+
+				if (r->flags & VA_PICTURE_HEVC_INVALID)
+					continue;
+				d = r->pic_order_cnt - p->CurrPic.pic_order_cnt;
+				if ((r->flags & VA_PICTURE_HEVC_RPS_ST_CURR_BEFORE) && d < 0)
+					neg[nn++] = -d;
+				else if ((r->flags & VA_PICTURE_HEVC_RPS_ST_CURR_AFTER) && d > 0)
+					pos[np++] = d;
+			}
+			for (i = 1; i < nn; i++) {
+				for (j = i; j > 0 && neg[j] < neg[j - 1]; j--) {
+					int32_t t = neg[j];
+					neg[j] = neg[j - 1];
+					neg[j - 1] = t;
+				}
+			}
+			for (i = 1; i < np; i++) {
+				for (j = i; j > 0 && pos[j] < pos[j - 1]; j--) {
+					int32_t t = pos[j];
+					pos[j] = pos[j - 1];
+					pos[j - 1] = t;
+				}
+			}
+		}
+		if (s != 0)
+			bw_bits(&w, 0, 1);		/* inter_ref_pic_set_prediction_flag */
+		bw_ue(&w, (uint32_t)nn);
+		bw_ue(&w, (uint32_t)np);
+		for (i = 0; i < nn; i++) {
+			bw_ue(&w, (uint32_t)(neg[i] - 1));
+			bw_bits(&w, 1, 1);		/* used_by_curr_pic_s0_flag */
+		}
+		for (i = 0; i < np; i++) {
+			bw_ue(&w, (uint32_t)(pos[i] - 1));
+			bw_bits(&w, 1, 1);		/* used_by_curr_pic_s1_flag */
+		}
+	}
+
+	bw_bits(&w, 0, 1);				/* long_term_ref_pics_present_flag */
+	bw_bits(&w, p->slice_parsing_fields.bits.sps_temporal_mvp_enabled_flag, 1);
+	bw_bits(&w, p->pic_fields.bits.strong_intra_smoothing_enabled_flag, 1);
+	bw_bits(&w, 0, 1);				/* vui_parameters_present_flag */
+	bw_bits(&w, 0, 1);				/* sps_extension_present_flag */
+	return bw_nal2(&w, (uint8_t)(33 << 1), 1, out, cap);
+}
+
+static int hevc_pps(const struct context *c, unsigned int id, uint8_t *out, size_t cap)
+{
+	const VAPictureParameterBufferHEVC *p = &c->hevc_pic;
+	struct bitw w = { 0 };
+	int ctrl = p->slice_parsing_fields.bits.deblocking_filter_override_enabled_flag ||
+		   p->slice_parsing_fields.bits.pps_disable_deblocking_filter_flag;
+
+	bw_ue(&w, id);
+	bw_ue(&w, 0);					/* pps_seq_parameter_set_id */
+	bw_bits(&w, p->slice_parsing_fields.bits.dependent_slice_segments_enabled_flag, 1);
+	bw_bits(&w, p->slice_parsing_fields.bits.output_flag_present_flag, 1);
+	bw_bits(&w, p->num_extra_slice_header_bits, 3);
+	bw_bits(&w, p->pic_fields.bits.sign_data_hiding_enabled_flag, 1);
+	bw_bits(&w, p->slice_parsing_fields.bits.cabac_init_present_flag, 1);
+	bw_ue(&w, p->num_ref_idx_l0_default_active_minus1);
+	bw_ue(&w, p->num_ref_idx_l1_default_active_minus1);
+	bw_se(&w, p->init_qp_minus26);
+	bw_bits(&w, p->pic_fields.bits.constrained_intra_pred_flag, 1);
+	bw_bits(&w, p->pic_fields.bits.transform_skip_enabled_flag, 1);
+	bw_bits(&w, p->pic_fields.bits.cu_qp_delta_enabled_flag, 1);
+	if (p->pic_fields.bits.cu_qp_delta_enabled_flag)
+		bw_ue(&w, p->diff_cu_qp_delta_depth);
+	bw_se(&w, p->pps_cb_qp_offset);
+	bw_se(&w, p->pps_cr_qp_offset);
+	bw_bits(&w, p->slice_parsing_fields.bits.pps_slice_chroma_qp_offsets_present_flag, 1);
+	bw_bits(&w, p->pic_fields.bits.weighted_pred_flag, 1);
+	bw_bits(&w, p->pic_fields.bits.weighted_bipred_flag, 1);
+	bw_bits(&w, p->pic_fields.bits.transquant_bypass_enabled_flag, 1);
+	bw_bits(&w, p->pic_fields.bits.tiles_enabled_flag, 1);
+	bw_bits(&w, p->pic_fields.bits.entropy_coding_sync_enabled_flag, 1);
+	if (p->pic_fields.bits.tiles_enabled_flag) {
+		bw_ue(&w, p->num_tile_columns_minus1);
+		bw_ue(&w, p->num_tile_rows_minus1);
+		bw_bits(&w, 1, 1);			/* uniform_spacing_flag */
+		bw_bits(&w, p->pic_fields.bits.loop_filter_across_tiles_enabled_flag, 1);
+	}
+	bw_bits(&w, p->pic_fields.bits.pps_loop_filter_across_slices_enabled_flag, 1);
+	bw_bits(&w, ctrl, 1);
+	if (ctrl) {
+		bw_bits(&w, p->slice_parsing_fields.bits.deblocking_filter_override_enabled_flag, 1);
+		bw_bits(&w, p->slice_parsing_fields.bits.pps_disable_deblocking_filter_flag, 1);
+		if (!p->slice_parsing_fields.bits.pps_disable_deblocking_filter_flag) {
+			bw_se(&w, p->pps_beta_offset_div2);
+			bw_se(&w, p->pps_tc_offset_div2);
+		}
+	}
+	bw_bits(&w, 0, 1);				/* pps_scaling_list_data_present_flag */
+	bw_bits(&w, p->slice_parsing_fields.bits.lists_modification_present_flag, 1);
+	bw_ue(&w, p->log2_parallel_merge_level_minus2);
+	bw_bits(&w, p->slice_parsing_fields.bits.slice_segment_header_extension_present_flag, 1);
+	bw_bits(&w, 0, 1);				/* pps_extension_present_flag */
+	return bw_nal2(&w, (uint8_t)(34 << 1), 1, out, cap);
+}
+
+static void hevc_param(struct context *c, const struct buffer *b)
+{
+	size_t len = (size_t)b->size * b->count;
+
+	switch (b->type) {
+	case VAPictureParameterBufferType:
+		if (len < sizeof(c->hevc_pic))
+			break;
+		memcpy(&c->hevc_pic, b->data, sizeof(c->hevc_pic));
+		c->hevc_pic_ok = true;
+		break;
+	case VASliceParameterBufferType: {
+		const VASliceParameterBufferHEVC *sp;
+
+		if (b->size < sizeof(VASliceParameterBufferHEVC))
+			break;
+		if (b->count != 1) {
+			dbg("%u hevc slices in one buffer", b->count);
+			c->hevc_refused = true;
+			break;
+		}
+		sp = b->data;
+		if (sp->slice_data_flag != VA_SLICE_DATA_FLAG_ALL || sp->slice_data_offset) {
+			dbg("an hevc slice in pieces");
+			c->hevc_refused = true;
+		}
+		c->hevc_slice_ok = true;
+		break;
+	}
+	case VAIQMatrixBufferType: {
+		const VAIQMatrixBufferHEVC *m = b->data;
+
+		if (len < sizeof(*m))
+			break;
+		if (!flat(&m->ScalingList4x4[0][0], sizeof(m->ScalingList4x4)) ||
+		    !flat(&m->ScalingList8x8[0][0], sizeof(m->ScalingList8x8)) ||
+		    !flat(&m->ScalingList16x16[0][0], sizeof(m->ScalingList16x16)) ||
+		    !flat(&m->ScalingList32x32[0][0], sizeof(m->ScalingList32x32))) {
+			dbg("hevc scaling lists that are not flat");
+			c->hevc_refused = true;
+		}
+		break;
+	}
+	default:
+		break;
+	}
+}
+
+static int hevc_assemble(struct context *c, bool *irap)
+{
+	const VAPictureParameterBufferHEVC *p = &c->hevc_pic;
+	unsigned int ids[N_PPS];
+	int nids = 0, k, n;
+	size_t cap, o = 0;
+	uint8_t *out;
+
+	*irap = p->slice_parsing_fields.bits.RapPicFlag != 0;
+	if (c->hevc_refused || !c->hevc_pic_ok || !c->hevc_slice_ok || !c->nslices)
+		return -1;
+	if (p->pic_fields.bits.chroma_format_idc != 1 || p->bit_depth_luma_minus8 ||
+	    p->bit_depth_chroma_minus8 || p->pic_fields.bits.pcm_enabled_flag ||
+	    p->pic_fields.bits.scaling_list_enabled_flag) {
+		dbg("an HEVC picture this driver does not take (not 8-bit 4:2:0 or PCM/scaling)");
+		return -1;
+	}
+	cap = c->au_len + (size_t)c->nslices * 4 + 128 + (N_PPS + 2) * 800;
+	out = malloc(cap);
+	if (!out)
+		return -1;
+	n = hevc_vps(c, out + o, cap - o);
+	if (n < 0)
+		goto fail;
+	o += n;
+	n = hevc_sps(c, out + o, cap - o);
+	if (n < 0)
+		goto fail;
+	o += n;
+	{
+		size_t ps_end = o;
+		uint8_t *slices = out + ps_end + (N_PPS * 800);
+		size_t so = 0;
+
+		for (k = 0; k < c->nslices; k++) {
+			size_t a = c->slice_off[k], e = k + 1 < c->nslices ? c->slice_off[k + 1] : c->au_len;
+			const uint8_t *nal = c->au + a;
+			size_t len = e - a, skip = 0;
+			struct bitr r;
+			unsigned int id, type;
+			int q;
+
+			if (len >= 3 && !nal[0] && !nal[1] && nal[2] == 1)
+				skip = 3;
+			else if (len >= 4 && !nal[0] && !nal[1] && !nal[2] && nal[3] == 1)
+				skip = 4;
+			if (len < skip + 3)
+				goto fail;
+			type = (nal[skip] >> 1) & 0x3f;
+			if (type >= 16 && type <= 23)
+				*irap = true;
+			if (type <= 31) {
+				r = (struct bitr){ nal + skip + 2, len - skip - 2, 0 };
+				br_bits(&r, 1);		/* first_slice_segment_in_pic_flag */
+				if (type >= 16 && type <= 23)
+					br_bits(&r, 1);	/* no_output_of_prior_pics_flag */
+				id = br_ue(&r);
+				if (id > 63)
+					goto fail;
+				for (q = 0; q < nids && ids[q] != id; q++)
+					;
+				if (q == nids) {
+					if (nids == N_PPS)
+						goto fail;
+					ids[nids++] = id;
+				}
+			}
+			if (!skip) {
+				slices[so++] = 0;
+				slices[so++] = 0;
+				slices[so++] = 0;
+				slices[so++] = 1;
+			}
+			memcpy(slices + so, nal, len);
+			so += len;
+		}
+		if (!nids)
+			goto fail;
+		for (k = 0; k < nids; k++) {
+			n = hevc_pps(c, ids[k], out + o, 800);
+			if (n < 0)
+				goto fail;
+			o += n;
+		}
+		memmove(out + o, slices, so);
+		o += so;
+	}
+	free(c->au);
+	c->au = out;
+	c->au_len = o;
+	c->au_cap = cap;
+	return 0;
+fail:
+	dbg("an HEVC picture that could not be put together");
+	free(out);
+	return -1;
+}
+
 /* VA-API: what there is */
 
 static VAStatus va_QueryConfigProfiles(VADriverContextP ctx, VAProfile *list, int *num)
@@ -1124,7 +1512,8 @@ static VAStatus va_QueryConfigProfiles(VADriverContextP ctx, VAProfile *list, in
 	list[1] = VAProfileH264ConstrainedBaseline;
 	list[2] = VAProfileH264Main;
 	list[3] = VAProfileH264High;
-	*num = 4;
+	list[4] = VAProfileHEVCMain;
+	*num = 5;
 	return VA_STATUS_SUCCESS;
 }
 
@@ -1487,7 +1876,7 @@ static VAStatus va_CreateContext(VADriverContextP ctx, VAConfigID config, int wi
 		c->used = true;
 		c->gen = ++d->gen;
 		*id = ID_CONTEXT + i;
-		dbg("context %d: %s %dx%d", i, is_h264(c->profile) ? "H.264" : "VP9", width, height);
+		dbg("context %d: %s %dx%d", i, is_h264(c->profile) ? "H.264" : is_hevc(c->profile) ? "HEVC" : "VP9", width, height);
 		break;
 	}
 	pthread_mutex_unlock(&d->lock);
@@ -1651,6 +2040,7 @@ static VAStatus va_BeginPicture(VADriverContextP ctx, VAContextID context, VASur
 		c->au_len = 0;
 		c->nslices = 0;
 		c->h264_pic_ok = c->h264_slice_ok = c->h264_ref_set = c->h264_refused = false;
+		c->hevc_pic_ok = c->hevc_slice_ok = c->hevc_refused = false;
 	}
 	pthread_mutex_unlock(&d->lock);
 	return st;
@@ -1679,6 +2069,10 @@ static VAStatus va_RenderPicture(VADriverContextP ctx, VAContextID context, VABu
 			h264_param(c, b);
 			continue;
 		}
+		if (is_hevc(c->profile) && b->type != VASliceDataBufferType) {
+			hevc_param(c, b);
+			continue;
+		}
 		/* The decoder reads the stream itself: only the bytes of the picture matter */
 		if (b->type != VASliceDataBufferType)
 			continue;
@@ -1694,7 +2088,7 @@ static VAStatus va_RenderPicture(VADriverContextP ctx, VAContextID context, VABu
 			c->au = au;
 			c->au_cap = cap;
 		}
-		if (is_h264(c->profile)) {
+		if (is_h264(c->profile) || is_hevc(c->profile)) {
 			/* One slice NAL unit per buffer, as FFmpeg and GStreamer send them */
 			if (c->nslices >= N_SLICE) {
 				dbg("more than %d slices in a picture", N_SLICE);
@@ -1736,6 +2130,11 @@ static VAStatus va_EndPicture(VADriverContextP ctx, VAContextID context)
 		memset(&h, 0, sizeof(h));
 		h.show = true;
 		if (h264_assemble(c, &h.key) < 0)
+			goto out;
+	} else if (is_hevc(c->profile)) {
+		memset(&h, 0, sizeof(h));
+		h.show = true;
+		if (hevc_assemble(c, &h.key) < 0)
 			goto out;
 	} else if (vp9_parse(c->au, c->au_len, &h) < 0 || h.show_existing || h.profile != 0) {
 		dbg("a picture of %zu bytes that is not a VP9 profile 0 frame", c->au_len);
@@ -2035,7 +2434,7 @@ static VAStatus driver_init(VADriverContextP ctx)
 
 	ctx->version_major = VA_MAJOR_VERSION;
 	ctx->version_minor = VA_MINOR_VERSION;
-	ctx->max_profiles = 4;
+	ctx->max_profiles = 5;
 	ctx->max_entrypoints = 1;
 	ctx->max_attributes = 8;
 	ctx->max_image_formats = 1;
@@ -2061,3 +2460,4 @@ VAStatus VA_DRIVER_INIT_FUNC(VADriverContextP ctx)
 	return driver_init(ctx);
 }
 #endif
+

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Build reversible b28-upgrade.tgz (tb375fc_scp.ko with ALS + accel, PR #54 charge-sleep,
-# GPU soft ceiling tuned config, panvk-run) against Kernel #27 headers from run 50039471320.
+# Build reversible b28-upgrade.tgz (tb375fc_scp.ko ALS+accel+gyro, mt6897_vdec_drv_video.so
+# with HEVC Main VA-API, PR #54 + lid-wake charge-sleep, GPU soft ceiling, panvk-run)
+# against Kernel #27 headers from run 50039471320.
 name: Build b28-upgrade (arm64)
 
 on:
@@ -11,6 +12,7 @@ on:
       - 'tools/debian/b28-install.sh'
       - '.github/workflows/b28-upgrade.yml'
       - 'bsp/lenovo-tb375fc/mkosi.extra/usr/libexec/buntos/charge-sleep'
+      - 'bsp/lenovo-tb375fc/vaapi/**'
   workflow_dispatch:
     inputs:
       kernel_run_id:
@@ -43,11 +45,11 @@ jobs:
       - name: Install build tools and kernel headers
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q build-essential bc kmod python3 libssl-dev libelf-dev dwarves
+          sudo apt-get install -y -q build-essential bc kmod python3 libssl-dev libelf-dev dwarves libva-dev pkg-config
           sudo dpkg -i hdr/linux-headers-7.3.7-tb375fc_*_arm64.deb
           ls -la /usr/src/linux-headers-7.3.7-tb375fc
 
-      - name: Build tb375fc_scp.ko (v2 with accelerometer) and verify vermagic
+      - name: Build tb375fc_scp.ko (v3 with accelerometer and gyroscope) and verify vermagic
         run: |
           make -C /usr/src/linux-headers-7.3.7-tb375fc M="$PWD/tools/debian/b28-scp" ARCH=arm64 modules
           mkdir -p out/b28
@@ -60,17 +62,23 @@ jobs:
             *) echo "stop: bad vermagic $vermagic" >&2; exit 1 ;;
           esac
 
+      - name: Build mt6897_vdec_drv_video.so (v2 with HEVC Main)
+        run: |
+          make -C bsp/lenovo-tb375fc/vaapi mt6897_vdec_drv_video.so
+          nm -D bsp/lenovo-tb375fc/vaapi/mt6897_vdec_drv_video.so | grep -q "__vaDriverInit_1_0"
+          cp bsp/lenovo-tb375fc/vaapi/mt6897_vdec_drv_video.so out/b28/mt6897_vdec_drv_video.so
+          chmod 0644 out/b28/mt6897_vdec_drv_video.so
+
       - name: Verify charge-sleep and package b28-upgrade.tgz
         run: |
           cs="bsp/lenovo-tb375fc/mkosi.extra/usr/libexec/buntos/charge-sleep"
           python3 -m py_compile "$cs"
-          # Smoke check: verify critical functions/constants from both PR #54 and KDE/COM9 fixes exist
           python3 - "$cs" <<'PY'
           import ast, sys
           src = open(sys.argv[1], encoding="utf-8").read()
           tree = ast.parse(src)
           defs = {n.name for n in tree.body if isinstance(n, ast.FunctionDef)}
-          for need in ("battery", "power_off", "wake_counts", "capacity", "dark", "light", "gadget_back"):
+          for need in ("battery", "power_off", "wake_counts", "capacity", "dark", "light", "gadget_back", "lid_closed"):
               assert need in defs, f"missing function: {need}"
           assert "OFF_BELOW_PERCENT = 3" in src
           assert 'GADGET_HOLD = "/run/buntos-usb-gadget-hold"' in src

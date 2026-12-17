@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+﻿# SPDX-License-Identifier: GPL-3.0-or-later
 # Debian 13 "trixie" + KDE Plasma 6 (Wayland) + GDM3 root file system and Kernel #27
 # for Lenovo TB375FC (arm64).
 name: Debian 13 KDE image (arm64)
@@ -10,6 +10,8 @@ on:
       - 'tools/debian/b28-**'
       - 'tools/debian/b28-install.sh'
       - '.github/workflows/b28-upgrade.yml'
+      - 'bsp/lenovo-tb375fc/vaapi/**'
+      - 'bsp/lenovo-tb375fc/mkosi.extra/usr/libexec/buntos/charge-sleep'
   workflow_dispatch:
     inputs:
       reuse_kernel_run:
