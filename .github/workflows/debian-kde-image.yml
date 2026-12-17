@@ -148,7 +148,7 @@ jobs:
       - name: Install QEMU & test tools
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q qemu-system-arm e2fsprogs fdisk util-linux kmod cpio lz4 zstd pigz python3 busybox-static file imagemagick
+          sudo apt-get install -y -q qemu-system-arm qemu-efi-aarch64 e2fsprogs util-linux kmod cpio lz4 zstd pigz python3 busybox-static file imagemagick
       - name: Run QEMU ARM64 boot & KDE verification
         run: tools/debian/boot-test-kde.sh kdir rdir report
       - uses: actions/upload-artifact@v4

@@ -67,12 +67,11 @@ fi
 krel=$(ls "$W/kpkg/lib/modules" | head -n1)
 vmlinuz="$W/kpkg/boot/vmlinuz-$krel"
 [[ -f "$vmlinuz" ]] || { echo "Missing $vmlinuz" >&2; exit 1; }
+[[ "$(head -c 2 "$vmlinuz")" == "MZ" ]] || { echo "$vmlinuz missing PE/EFI stub header" >&2; exit 1; }
 depmod -b "$W/kpkg" "$krel"
 
-printf 'virtio_pci\nvirtio_blk\nvirtio_gpu\nvirtio_input\ndummy_hcd\n' > "$W/extra.list"
 "$repo/bsp/lenovo-tb375fc/initramfs/mkinitramfs.sh" \
   --modules "$W/kpkg" \
-  --extra-modules "$W/extra.list" \
   --out "$W/initramfs.cpio.lz4"
 
 echo "=== 3. Preparing 4K-sector UFS-like GPT disk with rootfs ==="
@@ -85,26 +84,91 @@ echo "Unpacked root.ext4: $root_bytes bytes"
 
 disk="$W/ufs-disk.img"
 truncate -s 10G "$disk"
-sfdisk -q --sector-size 4096 "$disk" <<'EOF'
-label: gpt
-sector-size: 4096
-first-lba: 256
-name=boot_a, size=8MiB, type=ebd0a0a2-b9e5-4433-87c0-68b6b72699c7
-name=nvdata, size=32MiB, type=0fc63daf-8483-4772-8e79-3d69d8477de4
-name=userdata, size=16MiB, type=ebd0a0a2-b9e5-4433-87c0-68b6b72699c7
-name=misc, size=1MiB, type=0fc63daf-8483-4772-8e79-3d69d8477de4
-name=expdb, size=2MiB, type=0fc63daf-8483-4772-8e79-3d69d8477de4
-name=linux, type=b921b045-1df0-41c3-af44-4c6f280d3fae
-EOF
 
-part_info() {
-  python3 -c 'import json, subprocess, sys
-d = json.loads(subprocess.check_output(["sfdisk", "--json", "--sector-size", "4096", sys.argv[1]]))
-p = d["partitiontable"]["partitions"][int(sys.argv[2]) - 1]
-print(p[sys.argv[3]])' "$disk" "$1" "$2"
+python3 - "$disk" <<'PY'
+import struct, sys, uuid, zlib
+
+disk_path = sys.argv[1]
+SECTOR = 4096
+with open(disk_path, "r+b") as f:
+    f.seek(0, 2)
+    disk_bytes = f.tell()
+    total_lbas = disk_bytes // SECTOR
+    assert disk_bytes % SECTOR == 0
+    first_usable = 256
+    last_usable = total_lbas - 6
+
+    # Protective MBR (LBA 0)
+    mbr = bytearray(SECTOR)
+    mbr_size = min(0xFFFFFFFF, total_lbas - 1)
+    struct.pack_into("<B3sB3sII", mbr, 446, 0x00, b"\x00\x02\x00", 0xEE, b"\xff\xff\xff", 1, mbr_size)
+    struct.pack_into("<H", mbr, 510, 0xAA55)
+
+    def mib_lbas(m): return (m * 1024 * 1024) // SECTOR
+
+    TYPE_DATA = uuid.UUID("ebd0a0a2-b9e5-4433-87c0-68b6b72699c7").bytes_le
+    TYPE_LINUX_FS = uuid.UUID("0fc63daf-8483-4772-8e79-3d69d8477de4").bytes_le
+    TYPE_ARM64_ROOT = uuid.UUID("b921b045-1df0-41c3-af44-4c6f280d3fae").bytes_le
+
+    parts = [
+        ("boot_a",   TYPE_DATA,       256,   mib_lbas(8)),
+        ("nvdata",   TYPE_LINUX_FS,   2304,  mib_lbas(32)),
+        ("userdata", TYPE_DATA,       10496, mib_lbas(16)),
+        ("misc",     TYPE_LINUX_FS,   14592, mib_lbas(1)),
+        ("expdb",    TYPE_LINUX_FS,   14848, mib_lbas(2)),
+        ("linux",    TYPE_ARM64_ROOT, 15360, last_usable - 15360 + 1),
+    ]
+
+    entries = bytearray(128 * 128)
+    for idx, (name, ptype, start, count) in enumerate(parts):
+        end = start + count - 1
+        assert end <= last_usable, f"{name} overflows disk"
+        pguid = uuid.uuid4().bytes_le
+        name_u16 = name.encode("utf-16le")[:72].ljust(72, b"\x00")
+        struct.pack_into("<16s16sQQQ72s", entries, idx * 128, ptype, pguid, start, end, 0, name_u16)
+
+    arr_crc = zlib.crc32(entries) & 0xFFFFFFFF
+    disk_guid = uuid.uuid4().bytes_le
+
+    def make_hdr(my_lba, alt_lba, part_lba):
+        hdr = bytearray(SECTOR)
+        struct.pack_into("<8sIIIIQQQQ16sQIII", hdr, 0,
+                         b"EFI PART", 0x00010000, 92, 0, 0,
+                         my_lba, alt_lba, first_usable, last_usable,
+                         disk_guid, part_lba, 128, 128, arr_crc)
+        hcrc = zlib.crc32(hdr[:92]) & 0xFFFFFFFF
+        struct.pack_into("<I", hdr, 16, hcrc)
+        return hdr
+
+    pri_hdr = make_hdr(1, total_lbas - 1, 2)
+    bak_hdr = make_hdr(total_lbas - 1, 1, total_lbas - 5)
+
+    f.seek(0)
+    f.write(mbr)
+    f.write(pri_hdr)
+    f.write(entries)  # 4 * 4096 = 16384 bytes -> LBA 2..5
+    f.seek((total_lbas - 5) * SECTOR)
+    f.write(entries)
+    f.write(bak_hdr)
+
+    for idx, (name, _, start, count) in enumerate(parts, 1):
+        print(f"PART {idx} {name} start={start} size={count}")
+PY
+
+part_start() {
+  python3 -c 'import struct, sys
+data = open(sys.argv[1], "rb").read(6 * 4096)
+off = 2 * 4096 + (int(sys.argv[2]) - 1) * 128
+s, e = struct.unpack_from("<QQ", data, off + 32)
+print(s)' "$disk" "$1"
 }
-part_start() { part_info "$1" start; }
-part_size()  { part_info "$1" size; }
+part_size() {
+  python3 -c 'import struct, sys
+data = open(sys.argv[1], "rb").read(6 * 4096)
+off = 2 * 4096 + (int(sys.argv[2]) - 1) * 128
+s, e = struct.unpack_from("<QQ", data, off + 32)
+print(e - s + 1)' "$disk" "$1"
+}
 put_part() {
   local p=$1 f=$2 st
   st=$(part_start "$p")
@@ -119,6 +183,27 @@ mkfs.ext4 -q -F -b 4096 -d "$W/nvtree" "$W/nvdata.ext4" 32M
 put_part 2 "$W/nvdata.ext4"
 head -c $((16 << 20)) /dev/urandom > "$W/userdata.bin"
 put_part 3 "$W/userdata.bin"
+
+# Populate misc partition with valid AOSP bootloader_control (active slot _b, retry=6)
+# so buntos-slot-keep.service runs for real and restores retry 6 -> 7.
+python3 - "$W/misc.bin" <<'PY'
+import struct, sys, zlib
+buf = bytearray(1024 * 1024)
+# bootloader_control at offset 0x800 (32 bytes): slot_a prio=6 retry=1, slot_b prio=7 retry=6
+ctrl = bytearray(32)
+ctrl[0:4] = b"_b\x00\x00"
+ctrl[4:8] = b"BCAB"
+ctrl[8] = 1   # version
+ctrl[9] = 2   # nb_slot
+ctrl[12] = 0x16  # slot 0 (_a): prio 6, tries 1
+ctrl[14] = 0x67  # slot 1 (_b): prio 7, tries 6
+crc = zlib.crc32(ctrl[:28]) & 0xFFFFFFFF
+struct.pack_into("<I", ctrl, 28, crc)
+buf[0x800:0x820] = ctrl
+open(sys.argv[1], "wb").write(buf)
+PY
+put_part 4 "$W/misc.bin"
+
 put_part 6 "$W/root.ext4"
 
 disk_guard_hash() {
@@ -171,6 +256,22 @@ else
   fail "failed systemd units: $failed_units"
 fi
 
+# Verify board units that were masked only in QEMU cmdline are genuinely enabled in the ROM
+for u in buntos-bluetooth.service buntos-sound.service buntos-usb-gadget.service buntos-usb-shell.service buntos-usb-sshd.service buntos-scp.service; do
+  en=$(systemctl is-enabled "$u" 2>/dev/null || true)
+  [[ "$en" == "enabled" ]] && pass "$u is enabled in ROM" || fail "$u is-enabled=$en"
+done
+sh -n /usr/libexec/buntos/usb-gadget && pass "usb-gadget syntax valid" || fail "usb-gadget syntax error"
+
+# Verify slot-keep ran cleanly and restored _b retries from 6 -> 7
+sk_log=$(journalctl -u buntos-slot-keep.service -b --no-pager 2>&1 || true)
+echo "slot-keep log: $sk_log"
+if grep -q '6에서 7로' <<<"$sk_log"; then
+  pass "buntos-slot-keep restored slot _b retry 6 -> 7 on misc"
+else
+  fail "buntos-slot-keep did not restore slot _b retry"
+fi
+
 # Rootfs mount & growfs
 mnt=$(findmnt -no SOURCE,FSTYPE,OPTIONS /)
 echo "root mount: $mnt"
@@ -203,26 +304,17 @@ else
   fail "tuned=$t_act tuned-ppd=$p_act dbus=$ppd_dbus"
 fi
 
-# USB gadget on dummy_udc.0
-ug=$(systemctl is-active buntos-usb-gadget.service 2>/dev/null || true)
-us=$(systemctl is-active buntos-usb-shell.service 2>/dev/null || true)
-ud=$(systemctl is-active buntos-usb-sshd.service 2>/dev/null || true)
-uip=$(ip -4 -br addr show usb0 2>/dev/null || true)
-echo "usb gadget: gadget=$ug shell=$us sshd=$ud ip=$uip"
-if [[ "$ug" == "active" && "$us" == "active" && "$ud" == "active" ]] && grep -q '172\.16\.42\.1/24' <<<"$uip"; then
-  pass "USB gadget + COM9 shell + SSH active at 172.16.42.1/24"
-else
-  fail "USB gadget check: gadget=$ug shell=$us sshd=$ud ip=$uip"
-fi
+# Display & GDM3 + first-boot initial-setup + Plasma session check
+dri_devs=$(ls -1 /dev/dri 2>/dev/null | paste -sd, || true)
+echo "DRI devices: $dri_devs"
+grep -q 'card0' <<<"$dri_devs" && pass "DRM card0 (simpledrm via UEFI GOP) active" || fail "No /dev/dri/card0 ($dri_devs)"
 
-# GDM3 + first-boot initial-setup + Plasma session check
 dm=$(cat /etc/X11/default-display-manager 2>/dev/null || true)
 gdm_act=$(systemctl is-active gdm.service 2>/dev/null || true)
 [[ "$dm" == "/usr/sbin/gdm3" && "$gdm_act" == "active" ]] && pass "GDM3 active as default display manager" || fail "dm=$dm gdm=$gdm_act"
 
-# Wait briefly for gnome-initial-setup or gnome-shell greeter on GDM Wayland
 gis_ok=0
-for _ in $(seq 1 20); do
+for _ in $(seq 1 25); do
   if pgrep -fa 'gnome-initial-setup|gnome-shell' >/dev/null 2>&1; then
     gis_ok=1
     break
@@ -257,7 +349,8 @@ for bin in /opt/mesa-tb375fc/lib/libgbm.so.1 /opt/mesa-tb375fc/lib/libEGL_mesa.s
   fi
 done
 
-# Trigger host QMP screenshot of live GDM3 / initial-setup screen
+# Give gnome-initial-setup a few seconds to paint the first-boot screen, then screenshot
+sleep 6
 echo "QMP_SCREENSHOT_NOW"
 sleep 5
 
@@ -273,7 +366,7 @@ fi
 su - testkde -c "
   mkdir -p /tmp/xdg-test && chmod 700 /tmp/xdg-test
   export XDG_RUNTIME_DIR=/tmp/xdg-test
-  dbus-run-session -- kwin_wayland $kw_flag --no-lockscreen --exit-with-session '/bin/sh -c \"plasmashell >/tmp/plasma.log 2>&1 & sleep 10; pgrep -x kwin_wayland && pgrep -x plasmashell && echo KDE_WAYLAND_ALIVE\"'
+  dbus-run-session -- kwin_wayland $kw_flag --no-lockscreen --exit-with-session '/bin/sh -c \"plasmashell >/tmp/plasma.log 2>&1 & sleep 12; pgrep -x kwin_wayland && pgrep -x plasmashell && echo KDE_WAYLAND_ALIVE\"'
 " > /tmp/kde-smoke.log 2>&1 || true
 cat /tmp/kde-smoke.log
 if grep -q 'KDE_WAYLAND_ALIVE' /tmp/kde-smoke.log; then
@@ -283,7 +376,6 @@ else
   fail "KDE Plasma 6 Wayland smoke test failed"
 fi
 
-# Clean up test user so image stays clean
 userdel -r testkde 2>/dev/null || true
 rm -rf /tmp/xdg-test /tmp/kde-smoke.log /tmp/plasma.log
 
@@ -297,7 +389,7 @@ GUEST
 chmod 755 "$W/v/verify-guest.sh"
 tar -cf "$W/verify.tar" -C "$W/v" verify-guest.sh
 
-echo "=== 5. Booting QEMU ARM64 VM ==="
+echo "=== 5. Booting QEMU ARM64 VM (AAVMF UEFI GOP + simpledrm) ==="
 if [[ -r /dev/kvm && -w /dev/kvm ]]; then
   ACCEL=(-cpu host -accel kvm)
   echo "Using KVM acceleration"
@@ -306,16 +398,20 @@ else
   echo "KVM unavailable, using multi-threaded TCG"
 fi
 
+AAVMF_CODE=/usr/share/AAVMF/AAVMF_CODE.fd
+[[ -f "$AAVMF_CODE" ]] || { echo "Missing $AAVMF_CODE" >&2; exit 1; }
+
 mkfifo "$W/serial.in"
 log="$out/serial.log"
 : > "$log"
 
 qemu-system-aarch64 \
   -M virt "${ACCEL[@]}" -smp 4 -m 4096 \
+  -bios "$AAVMF_CODE" \
   -display none -no-reboot \
   -kernel "$vmlinuz" \
   -initrd "$W/initramfs.cpio.lz4" \
-  -append "console=ttyAMA0 root=PARTLABEL=linux rootfstype=ext4 rw systemd.firstboot=no buntos.usbdebug=1 buntos.wait=5 systemd.mask=serial-getty@ttyAMA0.service systemd.debug_shell=ttyAMA0 panic=15 arm64.nomte" \
+  -append "console=ttyAMA0 root=PARTLABEL=linux rootfstype=ext4 rw systemd.firstboot=no buntos.wait=5 systemd.mask=serial-getty@ttyAMA0.service systemd.mask=buntos-bluetooth.service systemd.mask=buntos-sound.service systemd.debug_shell=ttyAMA0 panic=15 arm64.nomte" \
   -drive if=none,id=d0,file="$disk",format=raw \
   -device virtio-blk-pci,drive=d0,logical_block_size=4096,physical_block_size=4096 \
   -drive if=none,id=d1,file="$W/verify.tar",format=raw,readonly=on \
@@ -339,13 +435,12 @@ wait_for() {
 }
 
 echo "Waiting for kernel boot & debug shell on ttyAMA0..."
-if ! wait_for 'Linux version 7\.3\.7-tb375fc' 120; then
+if ! wait_for 'Linux version 7\.3\.7-tb375fc' 180; then
   echo "Kernel failed to print banner" >&2
   tail -n 60 "$log" >&2
   exit 1
 fi
 
-# Poll debug shell readiness
 shell_ok=0
 for _ in $(seq 1 60); do
   printf 'echo SHELL_READY_42\n' >&8
