@@ -5,7 +5,7 @@ After=systemd-udevd.service local-fs.target
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/bin/sh -c 'tr -d "\0" </proc/device-tree/compatible 2>/dev/null | grep -q "lenovo,tb375fc" || exit 0; modprobe tb375fc_scp || echo "buntos-scp: SCP firmware not ready, skipping" >&2'
+ExecStart=/bin/sh -c 'grep -qa "lenovo,tb375fc" /proc/device-tree/compatible 2>/dev/null || exit 0; modprobe tb375fc_scp || echo "buntos-scp: SCP firmware not ready, skipping" >&2'
 
 [Install]
 WantedBy=multi-user.target

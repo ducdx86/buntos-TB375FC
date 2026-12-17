@@ -416,6 +416,7 @@ qemu-system-aarch64 \
   -device virtio-blk-pci,drive=d0,logical_block_size=4096,physical_block_size=4096 \
   -drive if=none,id=d1,file="$W/verify.tar",format=raw,readonly=on \
   -device virtio-blk-pci,drive=d1 \
+  -device ramfb \
   -device virtio-gpu-pci \
   -device virtio-keyboard-pci \
   -device virtio-tablet-pci \
@@ -435,20 +436,21 @@ wait_for() {
 }
 
 echo "Waiting for kernel boot & debug shell on ttyAMA0..."
-if ! wait_for 'Linux version 7\.3\.7-tb375fc' 180; then
-  echo "Kernel failed to print banner" >&2
+if ! wait_for 'root@tb375fc:/#' 180; then
+  echo "Kernel / debug-shell did not reach prompt on ttyAMA0" >&2
   tail -n 60 "$log" >&2
   exit 1
 fi
+sleep 1
 
 shell_ok=0
-for _ in $(seq 1 60); do
-  printf 'echo SHELL_READY_42\n' >&8
-  if grep -aq 'SHELL_READY_42' "$log"; then
+for _ in $(seq 1 30); do
+  printf 'echo $((40+2))_SHELL_OK\n' >&8
+  sleep 1
+  if grep -aq '^42_SHELL_OK' "$log"; then
     shell_ok=1
     break
   fi
-  sleep 2
 done
 if ((shell_ok == 0)); then
   echo "Debug shell on ttyAMA0 did not respond" >&2
