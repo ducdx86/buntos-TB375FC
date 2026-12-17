@@ -61,7 +61,7 @@ mmdebstrap --mode=root --variant=important --architectures=arm64 \
   --setup-hook='echo "deb http://deb.debian.org/debian trixie-backports main non-free-firmware" > "$1/etc/apt/sources.list.d/backports.list"' \
   --setup-hook='echo "deb http://deb.debian.org/debian-security trixie-security main contrib non-free non-free-firmware" > "$1/etc/apt/sources.list.d/security.list"' \
   --setup-hook='echo "deb http://deb.debian.org/debian trixie-updates main contrib non-free non-free-firmware" > "$1/etc/apt/sources.list.d/updates.list"' \
-  --setup-hook='mkdir -p "$1/etc/apt/preferences.d" && printf "Package: sddm sddm-theme-*\nPin: release *\nPin-Priority: -1\n" > "$1/etc/apt/preferences.d/no-sddm.pref"' \
+  --setup-hook='mkdir -p "$1/etc/apt/preferences.d" && printf "Package: sddm sddm-theme-* power-profiles-daemon\nPin: release *\nPin-Priority: -1\n" > "$1/etc/apt/preferences.d/no-sddm.pref"' \
   --essential-hook='echo "tzdata tzdata/Areas select Asia" | chroot "$1" debconf-set-selections' \
   --essential-hook='echo "tzdata tzdata/Zones/Asia select Ho_Chi_Minh" | chroot "$1" debconf-set-selections' \
   --essential-hook='echo "gdm3 shared/default-x-display-manager select gdm3" | chroot "$1" debconf-set-selections' \

@@ -1,14 +1,21 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Debian 13 "trixie" + KDE Plasma 6 (Wayland) + GDM3 root file system and Kernel #27 for Lenovo TB375FC (arm64).
+# Debian 13 "trixie" + KDE Plasma 6 (Wayland) + GDM3 root file system, Kernel #27,
+# and automated QEMU ARM64 boot verification for Lenovo TB375FC (arm64).
 name: Debian 13 KDE image (arm64)
 
 on:
   push:
     branches: [debian-kde]
   workflow_dispatch:
+    inputs:
+      reuse_kernel_run:
+        description: Optional existing run ID with kernel-b27-arm64 artifact to reuse
+        required: false
+        default: ""
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: debian-kde-image-${{ github.ref }}
@@ -20,16 +27,42 @@ jobs:
     timeout-minutes: 240
     env:
       BUNTOS_BUILD_DIR: ${{ github.workspace }}/../kbuild
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Reuse kernel artifact if requested
+        id: reuse
+        run: |
+          RUN_ID="${{ inputs.reuse_kernel_run }}"
+          if [[ -n "$RUN_ID" ]]; then
+            mkdir -p out
+            gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n kernel-b27-arm64 -D out
+            ls -l out
+            echo "reused=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "reused=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Build tools
+        if: steps.reuse.outputs.reused != 'true'
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q flex bison bc libssl-dev libelf-dev dwarves cpio kmod lz4 device-tree-compiler zstd \
             build-essential libdw-dev debhelper dpkg-dev fakeroot rsync busybox-static file mkbootimg python3
+          # Ubuntu 24.04's mkbootimg package omits the optional gki module imported at top-level.
+          sudo mkdir -p /usr/lib/python3/dist-packages/gki
+          sudo tee /usr/lib/python3/dist-packages/gki/__init__.py >/dev/null <<'EOF'
+          EOF
+          sudo tee /usr/lib/python3/dist-packages/gki/generate_gki_certificate.py >/dev/null <<'EOF'
+          def generate_gki_certificate(*args, **kwargs):
+              raise NotImplementedError("GKI signing is not used")
+          EOF
+          mkbootimg --help >/dev/null
+          mkbootimg --header_version 4 --kernel /bin/true -o /tmp/mkbootimg-smoke.img
+          test -s /tmp/mkbootimg-smoke.img && rm -f /tmp/mkbootimg-smoke.img
       - name: Build kernel deb and boot_b image
+        if: steps.reuse.outputs.reused != 'true'
         run: |
           set -o pipefail
           tools/debian/kernel-deb.sh out 2>&1 | tee kernel-build.log | grep -E 'error|warning:|kernel |\.deb' | tail -n 80
@@ -44,21 +77,26 @@ jobs:
 
   mesa:
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 300
-    container: debian:trixie
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Build Mesa (panfrost, panvk)
-        run: tools/debian/mesa-panfrost.sh out
+      - name: Fetch verified Mesa 26.3.1 (trixie arm64) from release
+        run: |
+          mkdir -p out
+          gh release download trixie-20261209-r48069076834 -R "$GITHUB_REPOSITORY" \
+            -p "mesa-tb375fc_*_arm64.deb" -D out
+          # GitHub release asset names replace '~' with '.'; restore exact Debian filename
+          f=$(ls out/mesa-tb375fc_*_arm64.deb | head -n1)
+          if [[ "$(basename "$f")" == "mesa-tb375fc_26.3.1.tb375fc1_arm64.deb" ]]; then
+            mv "$f" "out/mesa-tb375fc_26.3.1~tb375fc1_arm64.deb"
+          fi
+          echo "fcb07bc8784dbf3a3ef5f79c05c030d0e9be005f9bf25f1f3c3de692156ae876  out/mesa-tb375fc_26.3.1~tb375fc1_arm64.deb" | sha256sum -c -
+          (cd out && sha256sum ./*.deb > SHA256SUMS && cat SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
           name: mesa-trixie-arm64
           path: out/
-      - name: Build log on failure
-        if: failure()
-        run: tail -n 200 out/build.log || true
 
   rootfs-kde:
     needs: [kernel, mesa]
@@ -90,3 +128,31 @@ jobs:
           name: tb375fc-trixie-kde-rootfs
           path: out/
           compression-level: 0
+
+  boot-test:
+    needs: [kernel, rootfs-kde]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: kernel-b27-arm64
+          path: kdir
+      - uses: actions/download-artifact@v4
+        with:
+          name: tb375fc-trixie-kde-rootfs
+          path: rdir
+      - name: Install QEMU & test tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q qemu-system-arm e2fsprogs fdisk util-linux kmod cpio lz4 zstd pigz python3 busybox-static file imagemagick
+      - name: Run QEMU ARM64 boot & KDE verification
+        run: tools/debian/boot-test-kde.sh kdir rdir report
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: boot-test-report
+          path: report/

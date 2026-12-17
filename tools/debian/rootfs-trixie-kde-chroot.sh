@@ -32,7 +32,8 @@ systemctl disable ssh.service ssh.socket 2>/dev/null || true
 # Board services (ordered driver loading, USB gadget/COM9, radio-off, charger-boot).
 for u in buntos-usb-gadget buntos-usb-shell buntos-usb-sshd buntos-slot-keep buntos-kedump-clear \
   buntos-display buntos-gpu buntos-wifi buntos-bluetooth buntos-sound buntos-video buntos-charge \
-  buntos-sleep-keys buntos-radio-off buntos-wifi-boot-kick buntos-usb-host-watch buntos-charger-boot; do
+  buntos-sleep-keys buntos-radio-off buntos-wifi-boot-kick buntos-usb-host-watch buntos-charger-boot \
+  buntos-scp; do
   systemctl enable "$u.service"
 done
 systemctl --global enable buntos-auto-brightness.service 2>/dev/null || true
