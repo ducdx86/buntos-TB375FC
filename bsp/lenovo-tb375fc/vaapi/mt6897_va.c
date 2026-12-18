@@ -53,6 +53,11 @@
 #include <va/va_backend.h>
 #include <va/va_drmcommon.h>
 #include <va/va_dec_hevc.h>
+#include <va/va_dec_av1.h>
+
+#ifndef V4L2_PIX_FMT_AV1
+#define V4L2_PIX_FMT_AV1 v4l2_fourcc('A', 'V', '0', '1')
+#endif
 
 #define DECODER_NAME	"mt6897-vdec"
 #define MAX_W		4096
@@ -80,7 +85,8 @@
 #define HEADER_WAIT_MS	5000
 #define SUBMIT_WAIT_MS	4000
 #define EXPORT_WAIT_MS	2000
-#define CLOSE_WAIT_MS	100
+#define DRAIN_IDLE_MS	80
+#define CLOSE_WAIT_MS	300
 
 enum { S_EMPTY, S_PENDING, S_READY, S_FAILED };
 
@@ -99,9 +105,14 @@ static bool is_hevc(VAProfile p)
 	return p == VAProfileHEVCMain;
 }
 
+static bool is_av1(VAProfile p)
+{
+	return p == VAProfileAV1Profile0;
+}
+
 static bool profile_ok(VAProfile p)
 {
-	return p == VAProfileVP9Profile0 || is_h264(p) || is_hevc(p);
+	return p == VAProfileVP9Profile0 || is_h264(p) || is_hevc(p) || is_av1(p);
 }
 
 struct surface {
@@ -138,6 +149,7 @@ struct context {
 	size_t out_len;
 	bool out_busy[N_OUT];
 	bool capturing;
+	bool draining, drained;
 	struct v4l2_format cap_fmt;
 	int ncap, queued;
 	int cap_fd[N_CAP];
@@ -156,6 +168,21 @@ struct context {
 	bool hevc_pic_ok, hevc_slice_ok, hevc_refused;
 	uint32_t hevc_sp_off[N_SLICE], hevc_sp_sz[N_SLICE];
 	int n_hevc_sp;
+	/* AV1: current picture & 1-frame lookahead to infer refresh_frame_flags */
+	VADecPictureParameterBufferAV1 av1_pic;
+	bool av1_pic_ok, av1_refused;
+	VASliceParameterBufferAV1 av1_tiles[N_SLICE];
+	int n_av1_tiles, av1_tiles_bound;
+	bool av1_held, av1_early_flushed;
+	int av1_held_surf;
+	uint64_t av1_held_cookie;
+	VADecPictureParameterBufferAV1 av1_held_pic;
+	VASliceParameterBufferAV1 av1_held_tiles[N_SLICE];
+	int av1_held_ntiles;
+	uint8_t *av1_held_data;
+	size_t av1_held_len, av1_held_cap;
+	uint8_t av1_ref_order_hint[8];
+	int32_t av1_ref_gm[8][7][6];
 	size_t slice_off[N_SLICE];
 	int nslices;
 };
@@ -407,7 +434,8 @@ static void frame_done(struct driver *d, struct context *c, int ci, int i, uint6
 			continue;
 		if (s->cookie == cookie)
 			hit = s;
-		else if (s->cookie < cookie && !is_h264(c->profile) && !is_hevc(c->profile))
+		else if (s->cookie < cookie && !is_h264(c->profile) && !is_hevc(c->profile) &&
+			 !is_av1(c->profile))
 			s->state = S_FAILED;	/* VP9 frames come in order: this one was skipped */
 	}
 	if (!hit || bad) {
@@ -437,17 +465,27 @@ static void take_frames(struct driver *d, struct context *c, int ci)
 			.type = V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE, .memory = V4L2_MEMORY_MMAP,
 			.length = 1, .m.planes = &pl,
 		};
+		bool last;
 
 		if (xioctl(c->fd, VIDIOC_DQBUF, &b) < 0)
 			return;
 		c->queued--;
 		if ((int)b.index >= c->ncap)
 			continue;
+		last = !!(b.flags & V4L2_BUF_FLAG_LAST);
 		if (!pl.bytesused) {	/* the empty buffer at the end of a stream */
 			queue_cap(c, b.index);
+			if (last) {
+				c->draining = false;
+				c->drained = true;
+			}
 			continue;
 		}
 		frame_done(d, c, ci, b.index, tv_to_cookie(&b.timestamp), b.flags & V4L2_BUF_FLAG_ERROR);
+		if (last) {
+			c->draining = false;
+			c->drained = true;
+		}
 	}
 }
 
@@ -521,6 +559,59 @@ static int pump(struct driver *d, struct context *c, int timeout_ms, bool want_o
 	return 1;
 }
 
+static int dec_cmd(struct context *c, uint32_t cmd)
+{
+	struct v4l2_decoder_cmd dcmd;
+
+	memset(&dcmd, 0, sizeof(dcmd));
+	dcmd.cmd = cmd;
+	return xioctl(c->fd, VIDIOC_DECODER_CMD, &dcmd);
+}
+
+static bool out_all_idle(const struct context *c)
+{
+	int k;
+
+	for (k = 0; k < c->nout; k++)
+		if (c->out_busy[k])
+			return false;
+	return true;
+}
+
+static int count_pending(const struct driver *d, const struct context *c, int ci)
+{
+	int k, pending = 0;
+
+	for (k = 0; k < N_SURFACE; k++) {
+		const struct surface *o = &d->surfaces[k];
+
+		if (o->used && o->state == S_PENDING && o->ctx == ci && o->ctx_gen == c->gen)
+			pending++;
+	}
+	return pending;
+}
+
+static int start_drain(struct driver *d, struct context *c, int ci)
+{
+	int need;
+
+	if (!c->capturing || c->failed || c->draining || c->drained)
+		return 0;
+	need = count_pending(d, c, ci) + 1;	/* +1 for the empty V4L2_BUF_FLAG_LAST buffer */
+	while (c->queued < need && !add_cap(c))
+		;
+	if (dec_cmd(c, V4L2_DEC_CMD_STOP) < 0) {
+		dbg("V4L2_DEC_CMD_STOP: %s", strerror(errno));
+		return -1;
+	}
+	c->draining = true;
+	dbg("context %d: drain started (%d pending, %d cap queued)", ci, need - 1, c->queued);
+	return 0;
+}
+
+static int av1_flush_held(struct driver *d, struct context *c, int ci, uint8_t refresh_flags,
+			  bool is_replay);
+
 /* Queue @len bytes of the stream with the number @cookie */
 static int submit(struct driver *d, struct context *c, const uint8_t *data, size_t len, uint64_t cookie)
 {
@@ -536,6 +627,12 @@ static int submit(struct driver *d, struct context *c, const uint8_t *data, size
 	if (!len || len > c->out_len) {
 		dbg("a picture of %zu bytes does not fit in %zu", len, c->out_len);
 		return -1;
+	}
+	if (c->draining || c->drained) {
+		if (dec_cmd(c, V4L2_DEC_CMD_START) < 0)
+			dbg("V4L2_DEC_CMD_START: %s", strerror(errno));
+		c->draining = false;
+		c->drained = false;
 	}
 	for (;;) {
 		take_stream_buffers(d, c, ci);
@@ -570,15 +667,22 @@ static void context_close(struct driver *d, struct context *c)
 	bool pending;
 
 	/* Pictures already sent may be shown after the context is gone */
-	do {
-		pending = false;
-		for (i = 0; i < N_SURFACE; i++) {
-			struct surface *s = &d->surfaces[i];
+	if (is_av1(c->profile) && c->av1_held) {
+		uint8_t rf = c->av1_held_pic.pic_info_fields.bits.show_frame ? 0 : 1;
 
-			if (s->used && s->state == S_PENDING && s->ctx == ci && s->ctx_gen == c->gen)
-				pending = true;
-		}
-	} while (pending && c->capturing && !c->failed && now_ms() < end && pump(d, c, 10, false) >= 0);
+		av1_flush_held(d, c, ci, rf, false);
+		c->av1_held = false;
+		c->av1_early_flushed = false;
+	}
+	pending = count_pending(d, c, ci) > 0;
+	if (pending && c->capturing && !c->failed &&
+	    (is_h264(c->profile) || is_hevc(c->profile) || is_av1(c->profile)))
+		start_drain(d, c, ci);
+	while (pending && c->capturing && !c->failed && !c->drained && now_ms() < end) {
+		if (pump(d, c, 10, false) < 0)
+			usleep(1000);
+		pending = count_pending(d, c, ci) > 0;
+	}
 
 	for (i = 0; i < N_SURFACE; i++) {
 		struct surface *s = &d->surfaces[i];
@@ -602,6 +706,7 @@ static void context_close(struct driver *d, struct context *c)
 			close(c->cap_fd[i]);
 		close(c->fd);
 	}
+	free(c->av1_held_data);
 	free(c->au);
 	memset(c, 0, sizeof(*c));
 }
@@ -615,7 +720,8 @@ static VAStatus context_open(struct driver *d, struct context *c)
 	struct v4l2_event_subscription sub = { .type = V4L2_EVENT_SOURCE_CHANGE };
 	int type = V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE;
 	uint32_t fourcc = is_h264(c->profile) ? V4L2_PIX_FMT_H264 :
-			  is_hevc(c->profile) ? V4L2_PIX_FMT_HEVC : V4L2_PIX_FMT_VP9;
+			  is_hevc(c->profile) ? V4L2_PIX_FMT_HEVC :
+			  is_av1(c->profile)  ? V4L2_PIX_FMT_AV1 : V4L2_PIX_FMT_VP9;
 	unsigned int i;
 
 	c->fd = open(d->node, O_RDWR | O_NONBLOCK | O_CLOEXEC);
@@ -682,19 +788,54 @@ static void surface_release(struct driver *d, struct surface *s)
 static VAStatus surface_wait(struct driver *d, struct surface *s, uint64_t timeout_ms)
 {
 	uint64_t end = now_ms() + timeout_ms;
+	uint64_t last_activity = now_ms();
+	int prev_queued = -1;
+	struct context *c = surface_context(d, s);
+
+	if (c && is_av1(c->profile) && c->av1_held && !c->av1_early_flushed &&
+	    (c->av1_held_surf == (int)(s - d->surfaces) || c->av1_held_cookie <= s->cookie)) {
+		int ci = c - d->contexts;
+
+		if (av1_flush_held(d, c, ci, 0, false) < 0)
+			c->failed = true;
+		else
+			c->av1_early_flushed = true;
+		last_activity = now_ms();
+	}
 
 	while (s->state == S_PENDING) {
-		struct context *c = surface_context(d, s);
 		uint64_t now = now_ms();
 
-		if (!c || c->failed) {
+		c = surface_context(d, s);
+		if (!c || c->failed || c->drained) {
 			s->state = S_FAILED;
 			break;
 		}
+		if (prev_queued < 0)
+			prev_queued = c->queued;
+		if (c->queued != prev_queued) {
+			prev_queued = c->queued;
+			last_activity = now;
+		}
 		if (now >= end)
 			return VA_STATUS_ERROR_TIMEDOUT;
-		if (pump(d, c, end - now > 50 ? 50 : (int)(end - now), false) < 0)
-			usleep(1000);
+		{
+			int pr = pump(d, c, end - now > 50 ? 50 : (int)(end - now), false);
+
+			take_stream_buffers(d, c, c - d->contexts);
+			take_frames(d, c, c - d->contexts);
+			if (s->state != S_PENDING)
+				break;
+			if (timeout_ms >= 200 && c->capturing && !c->draining && !c->drained &&
+			    (is_h264(c->profile) || is_hevc(c->profile) || is_av1(c->profile)) &&
+			    out_all_idle(c) && now - last_activity >= DRAIN_IDLE_MS) {
+				start_drain(d, c, c - d->contexts);
+				last_activity = now;
+				continue;
+			}
+			if (pr < 0)
+				usleep(1000);
+		}
 	}
 	return s->state == S_FAILED ? VA_STATUS_ERROR_DECODING_ERROR : VA_STATUS_SUCCESS;
 }
@@ -1518,6 +1659,871 @@ fail:
 	return -1;
 }
 
+/* AV1: OBU stream synthesis from VA-API picture + tile buffers */
+
+static void abw_su(struct bitw *w, int n, int32_t v)
+{
+	bw_bits(w, (uint32_t)v & ((1u << n) - 1u), n);
+}
+
+static void abw_ns(struct bitw *w, uint32_t n, uint32_t val)
+{
+	uint32_t wbits, m;
+
+	if (n <= 1)
+		return;
+	wbits = 32 - __builtin_clz(n);
+	m = (1u << wbits) - n;
+	if (val < m) {
+		bw_bits(w, val, (int)wbits - 1);
+	} else {
+		bw_bits(w, m + ((val - m) >> 1), (int)wbits - 1);
+		bw_bits(w, (val - m) & 1u, 1);
+	}
+}
+
+static void abw_increment(struct bitw *w, uint32_t rmin, uint32_t rmax, uint32_t val)
+{
+	uint32_t i;
+
+	for (i = rmin; i < val && i < rmax; i++)
+		bw_bits(w, 1, 1);
+	if (val < rmax)
+		bw_bits(w, 0, 1);
+}
+
+static void abw_subexp(struct bitw *w, uint32_t n_syms, uint32_t val)
+{
+	uint32_t max_len = (uint32_t)(31 - __builtin_clz(n_syms - 1)) - 3;
+	uint32_t len, range_bits, range_offset;
+
+	if (val < 8) {
+		range_bits = 3;
+		range_offset = 0;
+		len = 0;
+	} else {
+		range_bits = (uint32_t)(31 - __builtin_clz(val));
+		len = range_bits - 2;
+		if (len > max_len) {
+			range_bits--;
+			len = max_len;
+		}
+		range_offset = 1u << range_bits;
+	}
+	abw_increment(w, 0, max_len, len);
+	if (len < max_len)
+		bw_bits(w, val - range_offset, (int)range_bits);
+	else
+		abw_ns(w, n_syms - range_offset, val - range_offset);
+}
+
+static int av1_put_obu(uint8_t obu_type, const uint8_t *payload, size_t plen,
+		       uint8_t *out, size_t cap)
+{
+	size_t o = 1, x = plen;
+
+	if (cap < 2)
+		return -1;
+	out[0] = (uint8_t)(((obu_type & 0xfu) << 3) | 0x02u);
+	do {
+		uint8_t b = (uint8_t)(x & 0x7fu);
+
+		x >>= 7;
+		if (x)
+			b |= 0x80u;
+		if (o >= cap)
+			return -1;
+		out[o++] = b;
+	} while (x);
+	if (o + plen > cap)
+		return -1;
+	if (plen)
+		memcpy(out + o, payload, plen);
+	return (int)(o + plen);
+}
+
+static int bw_obu(struct bitw *w, uint8_t obu_type, uint8_t *out, size_t cap)
+{
+	bw_bits(w, 1, 1);
+	while (w->nbits)
+		bw_bits(w, 0, 1);
+	if (w->over)
+		return -1;
+	return av1_put_obu(obu_type, w->buf, w->len, out, cap);
+}
+
+static int av1_tile_log2(int blk, int target)
+{
+	int k;
+
+	for (k = 0; (blk << k) < target; k++)
+		;
+	return k;
+}
+
+static int av1_rel_dist(const VADecPictureParameterBufferAV1 *p, uint8_t a, uint8_t b)
+{
+	int bits, m, diff;
+
+	if (!p->seq_info_fields.fields.enable_order_hint)
+		return 0;
+	bits = p->order_hint_bits_minus_1 + 1;
+	m = 1 << (bits - 1);
+	diff = (int)a - (int)b;
+	return (diff & (m - 1)) - (diff & m);
+}
+
+static int av1_skip_mode_allowed(const struct context *c, const VADecPictureParameterBufferAV1 *p)
+{
+	uint32_t ftype = p->pic_info_fields.bits.frame_type;
+	int fwd_idx = -1, bwd_idx = -1, fwd_hint = 0, bwd_hint = 0;
+	int second_fwd_idx = -1, second_fwd_hint = 0, i;
+
+	if (ftype == 0 || ftype == 2 || !p->mode_control_fields.bits.reference_select ||
+	    !p->seq_info_fields.fields.enable_order_hint)
+		return 0;
+	for (i = 0; i < 7; i++) {
+		uint8_t slot = p->ref_frame_idx[i] & 7u;
+		uint8_t rh = c->av1_ref_order_hint[slot];
+		int d = av1_rel_dist(p, rh, p->order_hint);
+
+		if (d < 0) {
+			if (fwd_idx < 0 || av1_rel_dist(p, rh, (uint8_t)fwd_hint) > 0) {
+				fwd_idx = i;
+				fwd_hint = rh;
+			}
+		} else if (d > 0) {
+			if (bwd_idx < 0 || av1_rel_dist(p, rh, (uint8_t)bwd_hint) < 0) {
+				bwd_idx = i;
+				bwd_hint = rh;
+			}
+		}
+	}
+	if (fwd_idx < 0)
+		return 0;
+	if (bwd_idx >= 0)
+		return 1;
+	for (i = 0; i < 7; i++) {
+		uint8_t slot = p->ref_frame_idx[i] & 7u;
+		uint8_t rh = c->av1_ref_order_hint[slot];
+
+		if (av1_rel_dist(p, rh, (uint8_t)fwd_hint) < 0) {
+			if (second_fwd_idx < 0 ||
+			    av1_rel_dist(p, rh, (uint8_t)second_fwd_hint) > 0) {
+				second_fwd_idx = i;
+				second_fwd_hint = rh;
+			}
+		}
+	}
+	return second_fwd_idx >= 0;
+}
+
+static uint32_t av1_recenter(int r, int v)
+{
+	if (v > 2 * r)
+		return (uint32_t)v;
+	if (v >= r)
+		return (uint32_t)((v - r) << 1);
+	return (uint32_t)(((r - v) << 1) - 1);
+}
+
+static uint32_t av1_encode_subexp_ref(int32_t val, int32_t low, int32_t high, int32_t r)
+{
+	int mx = high - low;
+	int x = val - low;
+	int ru = r - low;
+
+	if (x < 0)
+		x = 0;
+	else if (x >= mx)
+		x = mx - 1;
+	if (ru < 0)
+		ru = 0;
+	else if (ru >= mx)
+		ru = mx - 1;
+	if ((ru << 1) <= mx)
+		return av1_recenter(ru, x);
+	return (uint32_t)(mx - 1) - av1_recenter(mx - 1 - ru, mx - 1 - x);
+}
+
+static void av1_write_delta_q(struct bitw *w, int8_t dq)
+{
+	bw_bits(w, dq != 0, 1);
+	if (dq)
+		abw_su(w, 7, dq);
+}
+
+static void av1_write_gm_param(struct bitw *w, const struct context *c,
+			       const VADecPictureParameterBufferAV1 *p,
+			       int type, int ref, int idx)
+{
+	uint32_t abs_bits = 12, prec_bits = 12, round, prec_diff, sub, n_syms;
+	int32_t mx, prev, r, val, code;
+
+	if (idx < 2) {
+		if (type == VAAV1TransformationTranslation) {
+			abs_bits = 9 - !p->pic_info_fields.bits.allow_high_precision_mv;
+			prec_bits = 3 - !p->pic_info_fields.bits.allow_high_precision_mv;
+		} else {
+			abs_bits = 12;
+			prec_bits = 6;
+		}
+	}
+	round = (idx % 3) == 2 ? (1u << 16) : 0u;
+	prec_diff = 16 - prec_bits;
+	sub = (idx % 3) == 2 ? (1u << prec_bits) : 0u;
+	mx = 1 << abs_bits;
+	if (p->primary_ref_frame >= 7) {
+		prev = (int32_t)round;
+	} else {
+		uint8_t slot = p->ref_frame_idx[p->primary_ref_frame] & 7u;
+
+		prev = c->av1_ref_gm[slot][ref][idx];
+	}
+	r = (prev >> prec_diff) - (int32_t)sub;
+	val = (p->wm[ref].wmmat[idx] - (int32_t)round) >> prec_diff;
+	n_syms = (uint32_t)(2 * mx + 1);
+	code = (int32_t)av1_encode_subexp_ref(val, -mx, mx + 1, r);
+	abw_subexp(w, n_syms, (uint32_t)code);
+}
+
+static int av1_write_seq_hdr(const struct context *c, const VADecPictureParameterBufferAV1 *p,
+			     uint8_t *out, size_t cap)
+{
+	struct bitw w = { 0 };
+	uint32_t max_w = (uint32_t)p->frame_width_minus1 + 1 > (uint32_t)c->width ?
+			 p->frame_width_minus1 : (uint32_t)(c->width - 1);
+	uint32_t max_h = (uint32_t)p->frame_height_minus1 + 1 > (uint32_t)c->height ?
+			 p->frame_height_minus1 : (uint32_t)(c->height - 1);
+
+	bw_bits(&w, p->profile, 3);				/* seq_profile */
+	bw_bits(&w, p->seq_info_fields.fields.still_picture, 1);
+	bw_bits(&w, 0, 1);					/* reduced_still_picture_header */
+	bw_bits(&w, 0, 1);					/* timing_info_present_flag */
+	bw_bits(&w, 0, 1);					/* initial_display_delay_present_flag */
+	bw_bits(&w, 0, 5);					/* operating_points_cnt_minus_1 */
+	bw_bits(&w, 0, 12);					/* operating_point_idc[0] */
+	bw_bits(&w, 13, 5);					/* seq_level_idx[0]: 5.1 */
+	bw_bits(&w, 0, 1);					/* seq_tier[0] */
+	bw_bits(&w, 15, 4);					/* frame_width_bits_minus_1 */
+	bw_bits(&w, 15, 4);					/* frame_height_bits_minus_1 */
+	bw_bits(&w, max_w, 16);
+	bw_bits(&w, max_h, 16);
+	bw_bits(&w, 0, 1);					/* frame_id_numbers_present_flag */
+	bw_bits(&w, p->seq_info_fields.fields.use_128x128_superblock, 1);
+	bw_bits(&w, p->seq_info_fields.fields.enable_filter_intra, 1);
+	bw_bits(&w, p->seq_info_fields.fields.enable_intra_edge_filter, 1);
+	bw_bits(&w, p->seq_info_fields.fields.enable_interintra_compound, 1);
+	bw_bits(&w, p->seq_info_fields.fields.enable_masked_compound, 1);
+	bw_bits(&w, 1, 1);					/* enable_warped_motion */
+	bw_bits(&w, p->seq_info_fields.fields.enable_dual_filter, 1);
+	bw_bits(&w, p->seq_info_fields.fields.enable_order_hint, 1);
+	if (p->seq_info_fields.fields.enable_order_hint) {
+		bw_bits(&w, p->seq_info_fields.fields.enable_jnt_comp, 1);
+		bw_bits(&w, 1, 1);				/* enable_ref_frame_mvs */
+	}
+	bw_bits(&w, 1, 1);					/* seq_choose_screen_content_tools */
+	bw_bits(&w, 1, 1);					/* seq_choose_integer_mv */
+	if (p->seq_info_fields.fields.enable_order_hint)
+		bw_bits(&w, p->order_hint_bits_minus_1, 3);
+	bw_bits(&w, 1, 1);					/* enable_superres */
+	bw_bits(&w, p->seq_info_fields.fields.enable_cdef, 1);
+	bw_bits(&w, 1, 1);					/* enable_restoration */
+	/* color_config */
+	bw_bits(&w, 0, 1);					/* high_bitdepth */
+	bw_bits(&w, 0, 1);					/* mono_chrome */
+	bw_bits(&w, 0, 1);					/* color_description_present_flag */
+	bw_bits(&w, p->seq_info_fields.fields.color_range, 1);
+	bw_bits(&w, 0, 2);					/* chroma_sample_position */
+	bw_bits(&w, 1, 1);					/* separate_uv_delta_q */
+	bw_bits(&w, 0, 1);					/* film_grain_params_present */
+	return bw_obu(&w, 1, out, cap);
+}
+
+static void av1_write_frame_size(struct bitw *w, const VADecPictureParameterBufferAV1 *p)
+{
+	bw_bits(w, p->frame_width_minus1, 16);
+	bw_bits(w, p->frame_height_minus1, 16);
+	bw_bits(w, p->pic_info_fields.bits.use_superres, 1);
+	if (p->pic_info_fields.bits.use_superres)
+		bw_bits(w, (uint32_t)(p->superres_scale_denominator - 9), 3);
+	bw_bits(w, 0, 1);					/* render_and_frame_size_different */
+}
+
+static int av1_write_frame_hdr(const struct context *c, const VADecPictureParameterBufferAV1 *p,
+			       uint8_t refresh_flags, bool force_unshown, uint8_t *out, size_t cap)
+{
+	static const uint8_t lr_to_bs[4] = { 0, 3, 1, 2 };
+	static const int seg_bits[8] = { 8, 6, 6, 6, 6, 3, 0, 0 };
+	static const bool seg_signed[8] = { true, true, true, true, true, false, false, false };
+	struct bitw w = { 0 };
+	uint32_t ftype = p->pic_info_fields.bits.frame_type;
+	bool show = force_unshown ? false : (p->pic_info_fields.bits.show_frame != 0);
+	bool showable = force_unshown ? false : (p->pic_info_fields.bits.showable_frame != 0);
+	bool intra = (ftype == 0 || ftype == 2);
+	bool err_res = (ftype == 3 || (ftype == 0 && show)) ? true :
+		       (p->pic_info_fields.bits.error_resilient_mode != 0);
+	bool use_128 = p->seq_info_fields.fields.use_128x128_superblock != 0;
+	uint32_t fw = p->frame_width_minus1 + 1;
+	uint32_t fh = p->frame_height_minus1 + 1;
+	uint32_t upscaled_w = fw;
+	int mi_cols, mi_rows, sb_cols, sb_rows, sb_size;
+	int max_tw_sb, max_ta_sb, min_l2_tc, max_l2_tc, min_l2_tr, max_l2_tr, min_l2_t;
+	int tc_l2 = 0, tr_l2 = 0;
+	bool coded_lossless = true, all_lossless, uses_lr = false, uses_chroma_lr = false;
+	uint8_t lr_bs[3];
+	int i, j;
+
+	if (p->pic_info_fields.bits.use_superres && p->superres_scale_denominator > 8)
+		fw = (upscaled_w * 8 + p->superres_scale_denominator / 2) /
+		     p->superres_scale_denominator;
+
+	bw_bits(&w, 0, 1);					/* show_existing_frame */
+	bw_bits(&w, ftype, 2);
+	bw_bits(&w, show, 1);
+	if (!show)
+		bw_bits(&w, showable, 1);
+	if (!(ftype == 3 || (ftype == 0 && show)))
+		bw_bits(&w, err_res, 1);
+	bw_bits(&w, p->pic_info_fields.bits.disable_cdf_update, 1);
+	bw_bits(&w, p->pic_info_fields.bits.allow_screen_content_tools, 1);
+	if (p->pic_info_fields.bits.allow_screen_content_tools)
+		bw_bits(&w, p->pic_info_fields.bits.force_integer_mv, 1);
+	if (ftype != 3)
+		bw_bits(&w, 1, 1);				/* frame_size_override_flag = 1 */
+	if (p->seq_info_fields.fields.enable_order_hint)
+		bw_bits(&w, p->order_hint, p->order_hint_bits_minus_1 + 1);
+	if (!intra && !err_res)
+		bw_bits(&w, p->primary_ref_frame, 3);
+	if (ftype != 3 && !(ftype == 0 && show))
+		bw_bits(&w, refresh_flags, 8);
+	if ((!intra || refresh_flags != 0xffu) &&
+	    p->seq_info_fields.fields.enable_order_hint && err_res) {
+		for (i = 0; i < 8; i++)
+			bw_bits(&w, c->av1_ref_order_hint[i], p->order_hint_bits_minus_1 + 1);
+	}
+	if (intra) {
+		av1_write_frame_size(&w, p);
+		if (p->pic_info_fields.bits.allow_screen_content_tools && upscaled_w == fw)
+			bw_bits(&w, p->pic_info_fields.bits.allow_intrabc, 1);
+	} else {
+		if (p->seq_info_fields.fields.enable_order_hint)
+			bw_bits(&w, 0, 1);			/* frame_refs_short_signaling = 0 */
+		for (i = 0; i < 7; i++)
+			bw_bits(&w, p->ref_frame_idx[i], 3);
+		if (!err_res)
+			bw_bits(&w, 0, 7);			/* found_ref[0..6] = 0 */
+		av1_write_frame_size(&w, p);
+		if (!p->pic_info_fields.bits.force_integer_mv)
+			bw_bits(&w, p->pic_info_fields.bits.allow_high_precision_mv, 1);
+		if (p->interp_filter == 4) {
+			bw_bits(&w, 1, 1);			/* is_filter_switchable */
+		} else {
+			bw_bits(&w, 0, 1);
+			bw_bits(&w, p->interp_filter, 2);
+		}
+		bw_bits(&w, p->pic_info_fields.bits.is_motion_mode_switchable, 1);
+		if (!err_res)
+			bw_bits(&w, p->pic_info_fields.bits.use_ref_frame_mvs, 1);
+	}
+	if (!p->pic_info_fields.bits.disable_cdf_update)
+		bw_bits(&w, p->pic_info_fields.bits.disable_frame_end_update_cdf, 1);
+
+	/* tile_info */
+	mi_cols = 2 * (int)((upscaled_w + 7) >> 3);
+	mi_rows = 2 * (int)((fh + 7) >> 3);
+	sb_cols = use_128 ? ((mi_cols + 31) >> 5) : ((mi_cols + 15) >> 4);
+	sb_rows = use_128 ? ((mi_rows + 31) >> 5) : ((mi_rows + 15) >> 4);
+	sb_size = (use_128 ? 5 : 4) + 2;
+	max_tw_sb = 4096 >> sb_size;
+	max_ta_sb = (4096 * 2304) >> (2 * sb_size);
+	min_l2_tc = av1_tile_log2(max_tw_sb, sb_cols);
+	max_l2_tc = av1_tile_log2(1, sb_cols < 64 ? sb_cols : 64);
+	max_l2_tr = av1_tile_log2(1, sb_rows < 64 ? sb_rows : 64);
+	min_l2_t = av1_tile_log2(max_ta_sb, sb_rows * sb_cols);
+	if (min_l2_t < min_l2_tc)
+		min_l2_t = min_l2_tc;
+
+	bw_bits(&w, p->pic_info_fields.bits.uniform_tile_spacing_flag, 1);
+	if (p->pic_info_fields.bits.uniform_tile_spacing_flag) {
+		int tw_sb, th_sb, cols, rows;
+
+		for (tc_l2 = min_l2_tc; tc_l2 < max_l2_tc; tc_l2++) {
+			tw_sb = (sb_cols + (1 << tc_l2) - 1) >> tc_l2;
+			cols = (sb_cols + tw_sb - 1) / tw_sb;
+			if (cols >= (int)p->tile_cols)
+				break;
+			bw_bits(&w, 1, 1);
+		}
+		if (tc_l2 < max_l2_tc)
+			bw_bits(&w, 0, 1);
+		min_l2_tr = min_l2_t - tc_l2;
+		if (min_l2_tr < 0)
+			min_l2_tr = 0;
+		for (tr_l2 = min_l2_tr; tr_l2 < max_l2_tr; tr_l2++) {
+			th_sb = (sb_rows + (1 << tr_l2) - 1) >> tr_l2;
+			rows = (sb_rows + th_sb - 1) / th_sb;
+			if (rows >= (int)p->tile_rows)
+				break;
+			bw_bits(&w, 1, 1);
+		}
+		if (tr_l2 < max_l2_tr)
+			bw_bits(&w, 0, 1);
+	} else {
+		int start_sb = 0, widest = 0, max_th_sb;
+
+		for (i = 0; start_sb < sb_cols && i < 64; i++) {
+			int max_w_sb = sb_cols - start_sb < max_tw_sb ? sb_cols - start_sb : max_tw_sb;
+			uint32_t w_m1 = i < 63 ? p->width_in_sbs_minus_1[i] :
+						 (uint32_t)(sb_cols - start_sb - 1);
+			int sz = (int)w_m1 + 1;
+
+			abw_ns(&w, (uint32_t)max_w_sb, w_m1);
+			if (sz > widest)
+				widest = sz;
+			start_sb += sz;
+		}
+		tc_l2 = av1_tile_log2(1, i);
+		if (min_l2_t > 0)
+			max_ta_sb = (sb_rows * sb_cols) >> (min_l2_t + 1);
+		else
+			max_ta_sb = sb_rows * sb_cols;
+		max_th_sb = widest > 0 && max_ta_sb / widest > 1 ? max_ta_sb / widest : 1;
+		start_sb = 0;
+		for (i = 0; start_sb < sb_rows && i < 64; i++) {
+			int max_h_sb = sb_rows - start_sb < max_th_sb ? sb_rows - start_sb : max_th_sb;
+			uint32_t h_m1 = i < 63 ? p->height_in_sbs_minus_1[i] :
+						 (uint32_t)(sb_rows - start_sb - 1);
+
+			abw_ns(&w, (uint32_t)max_h_sb, h_m1);
+			start_sb += (int)h_m1 + 1;
+		}
+		tr_l2 = av1_tile_log2(1, i);
+	}
+	if (tc_l2 + tr_l2 > 0) {
+		bw_bits(&w, p->context_update_tile_id, tc_l2 + tr_l2);
+		bw_bits(&w, 3, 2);				/* tile_size_bytes_minus_1 = 3 (4 bytes) */
+	}
+
+	/* quantization_params */
+	bw_bits(&w, p->base_qindex, 8);
+	av1_write_delta_q(&w, p->y_dc_delta_q);
+	bw_bits(&w, 1, 1);					/* diff_uv_delta = 1 */
+	av1_write_delta_q(&w, p->u_dc_delta_q);
+	av1_write_delta_q(&w, p->u_ac_delta_q);
+	av1_write_delta_q(&w, p->v_dc_delta_q);
+	av1_write_delta_q(&w, p->v_ac_delta_q);
+	bw_bits(&w, p->qmatrix_fields.bits.using_qmatrix, 1);
+	if (p->qmatrix_fields.bits.using_qmatrix) {
+		bw_bits(&w, p->qmatrix_fields.bits.qm_y, 4);
+		bw_bits(&w, p->qmatrix_fields.bits.qm_u, 4);
+		bw_bits(&w, p->qmatrix_fields.bits.qm_v, 4);
+	}
+
+	/* segmentation_params */
+	bw_bits(&w, p->seg_info.segment_info_fields.bits.enabled, 1);
+	if (p->seg_info.segment_info_fields.bits.enabled) {
+		bool upd_data = p->seg_info.segment_info_fields.bits.update_data != 0;
+
+		if (p->primary_ref_frame >= 7) {
+			upd_data = true;
+		} else {
+			bw_bits(&w, p->seg_info.segment_info_fields.bits.update_map, 1);
+			if (p->seg_info.segment_info_fields.bits.update_map)
+				bw_bits(&w, p->seg_info.segment_info_fields.bits.temporal_update, 1);
+			bw_bits(&w, upd_data, 1);
+		}
+		if (upd_data) {
+			for (i = 0; i < 8; i++) {
+				for (j = 0; j < 8; j++) {
+					bool en = ((p->seg_info.feature_mask[i] >> j) & 1) != 0;
+
+					bw_bits(&w, en, 1);
+					if (en && seg_bits[j] > 0) {
+						if (seg_signed[j])
+							abw_su(&w, 1 + seg_bits[j],
+							       p->seg_info.feature_data[i][j]);
+						else
+							bw_bits(&w, (uint32_t)p->seg_info.feature_data[i][j],
+								seg_bits[j]);
+					}
+				}
+			}
+		}
+	}
+
+	/* delta_q_params & delta_lf_params */
+	if (p->base_qindex > 0) {
+		bw_bits(&w, p->mode_control_fields.bits.delta_q_present_flag, 1);
+		if (p->mode_control_fields.bits.delta_q_present_flag)
+			bw_bits(&w, p->mode_control_fields.bits.log2_delta_q_res, 2);
+	}
+	if (p->base_qindex > 0 && p->mode_control_fields.bits.delta_q_present_flag &&
+	    !p->pic_info_fields.bits.allow_intrabc) {
+		bw_bits(&w, p->mode_control_fields.bits.delta_lf_present_flag, 1);
+		if (p->mode_control_fields.bits.delta_lf_present_flag) {
+			bw_bits(&w, p->mode_control_fields.bits.log2_delta_lf_res, 2);
+			bw_bits(&w, p->mode_control_fields.bits.delta_lf_multi, 1);
+		}
+	}
+
+	for (i = 0; i < 8; i++) {
+		int qi = p->base_qindex;
+
+		if (p->seg_info.segment_info_fields.bits.enabled &&
+		    (p->seg_info.feature_mask[i] & 1))
+			qi += p->seg_info.feature_data[i][0];
+		if (qi < 0)
+			qi = 0;
+		else if (qi > 255)
+			qi = 255;
+		if (qi || p->y_dc_delta_q || p->u_ac_delta_q || p->u_dc_delta_q ||
+		    p->v_ac_delta_q || p->v_dc_delta_q)
+			coded_lossless = false;
+	}
+	all_lossless = coded_lossless && (upscaled_w == fw);
+
+	/* loop_filter_params */
+	if (!coded_lossless && !p->pic_info_fields.bits.allow_intrabc) {
+		bw_bits(&w, p->filter_level[0], 6);
+		bw_bits(&w, p->filter_level[1], 6);
+		if (p->filter_level[0] || p->filter_level[1]) {
+			bw_bits(&w, p->filter_level_u, 6);
+			bw_bits(&w, p->filter_level_v, 6);
+		}
+		bw_bits(&w, p->loop_filter_info_fields.bits.sharpness_level, 3);
+		bw_bits(&w, p->loop_filter_info_fields.bits.mode_ref_delta_enabled, 1);
+		if (p->loop_filter_info_fields.bits.mode_ref_delta_enabled) {
+			bw_bits(&w, p->loop_filter_info_fields.bits.mode_ref_delta_update, 1);
+			if (p->loop_filter_info_fields.bits.mode_ref_delta_update) {
+				for (i = 0; i < 8; i++) {
+					bw_bits(&w, 1, 1);
+					abw_su(&w, 7, p->ref_deltas[i]);
+				}
+				for (i = 0; i < 2; i++) {
+					bw_bits(&w, 1, 1);
+					abw_su(&w, 7, p->mode_deltas[i]);
+				}
+			}
+		}
+	}
+
+	/* cdef_params */
+	if (!coded_lossless && !p->pic_info_fields.bits.allow_intrabc &&
+	    p->seq_info_fields.fields.enable_cdef) {
+		int nc = 1 << p->cdef_bits;
+
+		bw_bits(&w, p->cdef_damping_minus_3, 2);
+		bw_bits(&w, p->cdef_bits, 2);
+		for (i = 0; i < nc; i++) {
+			bw_bits(&w, (p->cdef_y_strengths[i] >> 2) & 0xfu, 4);
+			bw_bits(&w, p->cdef_y_strengths[i] & 0x3u, 2);
+			bw_bits(&w, (p->cdef_uv_strengths[i] >> 2) & 0xfu, 4);
+			bw_bits(&w, p->cdef_uv_strengths[i] & 0x3u, 2);
+		}
+	}
+
+	/* lr_params */
+	lr_bs[0] = lr_to_bs[p->loop_restoration_fields.bits.yframe_restoration_type & 3u];
+	lr_bs[1] = lr_to_bs[p->loop_restoration_fields.bits.cbframe_restoration_type & 3u];
+	lr_bs[2] = lr_to_bs[p->loop_restoration_fields.bits.crframe_restoration_type & 3u];
+	if (!all_lossless && !p->pic_info_fields.bits.allow_intrabc) {
+		for (i = 0; i < 3; i++) {
+			bw_bits(&w, lr_bs[i], 2);
+			if (lr_bs[i] != 0) {
+				uses_lr = true;
+				if (i > 0)
+					uses_chroma_lr = true;
+			}
+		}
+		if (uses_lr) {
+			uint32_t us = p->loop_restoration_fields.bits.lr_unit_shift;
+
+			if (use_128)
+				abw_increment(&w, 1, 2, us < 1 ? 1 : (us > 2 ? 2 : us));
+			else
+				abw_increment(&w, 0, 2, us > 2 ? 2 : us);
+			if (uses_chroma_lr)
+				bw_bits(&w, p->loop_restoration_fields.bits.lr_uv_shift, 1);
+		}
+	}
+
+	/* read_tx_mode */
+	if (!coded_lossless) {
+		uint32_t txm = p->mode_control_fields.bits.tx_mode;
+
+		if (txm < 1)
+			txm = 1;
+		else if (txm > 2)
+			txm = 2;
+		abw_increment(&w, 1, 2, txm);
+	}
+
+	/* frame_reference_mode */
+	if (!intra)
+		bw_bits(&w, p->mode_control_fields.bits.reference_select, 1);
+
+	/* skip_mode_params */
+	if (av1_skip_mode_allowed(c, p))
+		bw_bits(&w, p->mode_control_fields.bits.skip_mode_present, 1);
+
+	/* allow_warped_motion */
+	if (!intra && !err_res)
+		bw_bits(&w, p->pic_info_fields.bits.allow_warped_motion, 1);
+
+	/* reduced_tx_set */
+	bw_bits(&w, p->mode_control_fields.bits.reduced_tx_set_used, 1);
+
+	/* global_motion_params */
+	if (!intra) {
+		for (i = 0; i < 7; i++) {
+			int wt = (int)p->wm[i].wmtype;
+
+			bw_bits(&w, wt != VAAV1TransformationIdentity, 1);
+			if (wt != VAAV1TransformationIdentity) {
+				bw_bits(&w, wt == VAAV1TransformationRotzoom, 1);
+				if (wt != VAAV1TransformationRotzoom)
+					bw_bits(&w, wt == VAAV1TransformationTranslation, 1);
+			}
+			if (wt >= VAAV1TransformationRotzoom) {
+				av1_write_gm_param(&w, c, p, wt, i, 2);
+				av1_write_gm_param(&w, c, p, wt, i, 3);
+				if (wt == VAAV1TransformationAffine) {
+					av1_write_gm_param(&w, c, p, wt, i, 4);
+					av1_write_gm_param(&w, c, p, wt, i, 5);
+				}
+			}
+			if (wt >= VAAV1TransformationTranslation) {
+				av1_write_gm_param(&w, c, p, wt, i, 0);
+				av1_write_gm_param(&w, c, p, wt, i, 1);
+			}
+		}
+	}
+
+	return bw_obu(&w, 3, out, cap);
+}
+
+static int av1_write_tile_group(const VADecPictureParameterBufferAV1 *p,
+				const VASliceParameterBufferAV1 *tiles, int ntiles,
+				const uint8_t *data, size_t data_len,
+				uint8_t *out, size_t cap)
+{
+	int num_tiles = (int)p->tile_cols * (int)p->tile_rows;
+	size_t payload_sz = 0, o = 0;
+	uint8_t *payload;
+	int r, col, k, ret;
+
+	if (num_tiles <= 0 || ntiles != num_tiles)
+		return -1;
+	if (num_tiles > 1)
+		payload_sz += 1 + (size_t)(num_tiles - 1) * 4;
+	for (k = 0; k < ntiles; k++) {
+		if ((size_t)tiles[k].slice_data_offset + tiles[k].slice_data_size > data_len ||
+		    !tiles[k].slice_data_size)
+			return -1;
+		payload_sz += tiles[k].slice_data_size;
+	}
+	payload = malloc(payload_sz);
+	if (!payload)
+		return -1;
+	if (num_tiles > 1)
+		payload[o++] = 0x00;	/* tile_start_and_end_present_flag=0 + 7 alignment bits */
+	for (r = 0; r < (int)p->tile_rows; r++) {
+		for (col = 0; col < (int)p->tile_cols; col++) {
+			const VASliceParameterBufferAV1 *t = NULL;
+			bool last = (r == (int)p->tile_rows - 1 && col == (int)p->tile_cols - 1);
+
+			for (k = 0; k < ntiles; k++) {
+				if ((int)tiles[k].tile_row == r && (int)tiles[k].tile_column == col) {
+					t = &tiles[k];
+					break;
+				}
+			}
+			if (!t) {
+				free(payload);
+				return -1;
+			}
+			if (!last) {
+				uint32_t sz_m1 = t->slice_data_size - 1;
+
+				payload[o++] = (uint8_t)(sz_m1 & 0xffu);
+				payload[o++] = (uint8_t)((sz_m1 >> 8) & 0xffu);
+				payload[o++] = (uint8_t)((sz_m1 >> 16) & 0xffu);
+				payload[o++] = (uint8_t)((sz_m1 >> 24) & 0xffu);
+			}
+			memcpy(payload + o, data + t->slice_data_offset, t->slice_data_size);
+			o += t->slice_data_size;
+		}
+	}
+	ret = av1_put_obu(4, payload, o, out, cap);
+	free(payload);
+	return ret;
+}
+
+static void av1_update_refs(struct context *c, const VADecPictureParameterBufferAV1 *p,
+			    uint8_t refresh_flags)
+{
+	int k, i, j;
+
+	for (k = 0; k < 8; k++) {
+		if (!(refresh_flags & (1u << k)))
+			continue;
+		c->av1_ref_order_hint[k] = p->order_hint;
+		for (i = 0; i < 7; i++) {
+			if (p->pic_info_fields.bits.frame_type == 0 ||
+			    p->pic_info_fields.bits.frame_type == 2) {
+				for (j = 0; j < 6; j++)
+					c->av1_ref_gm[k][i][j] = (j % 3 == 2) ? (1 << 16) : 0;
+			} else {
+				for (j = 0; j < 6; j++)
+					c->av1_ref_gm[k][i][j] = p->wm[i].wmmat[j];
+			}
+		}
+	}
+}
+
+static int av1_submit_pic(struct driver *d, struct context *c, int ci,
+			  const VADecPictureParameterBufferAV1 *p,
+			  const VASliceParameterBufferAV1 *tiles, int ntiles,
+			  const uint8_t *data, size_t data_len,
+			  uint64_t cookie, uint8_t refresh_flags, bool force_unshown)
+{
+	size_t cap = data_len + (size_t)ntiles * 4 + 2048;
+	uint8_t *out = malloc(cap);
+	size_t o = 0;
+	uint64_t end;
+	int n, k;
+
+	if (!out)
+		return -1;
+	out[o++] = 0x12;	/* OBU_TEMPORAL_DELIMITER */
+	out[o++] = 0x00;
+	if (!c->capturing || p->pic_info_fields.bits.frame_type == 0) {
+		n = av1_write_seq_hdr(c, p, out + o, cap - o);
+		if (n < 0)
+			goto fail;
+		o += (size_t)n;
+	}
+	n = av1_write_frame_hdr(c, p, refresh_flags, force_unshown, out + o, cap - o);
+	if (n < 0)
+		goto fail;
+	o += (size_t)n;
+	n = av1_write_tile_group(p, tiles, ntiles, data, data_len, out + o, cap - o);
+	if (n < 0)
+		goto fail;
+	o += (size_t)n;
+	if (submit(d, c, out, o, cookie) < 0)
+		goto fail;
+	free(out);
+	av1_update_refs(c, p, refresh_flags);
+
+	if (!force_unshown && !p->pic_info_fields.bits.show_frame && refresh_flags != 0) {
+		struct bitw w = { 0 };
+		uint8_t show_buf[32];
+
+		show_buf[0] = 0x12;
+		show_buf[1] = 0x00;
+		bw_bits(&w, 1, 1);				/* show_existing_frame = 1 */
+		bw_bits(&w, (uint32_t)__builtin_ctz(refresh_flags), 3);
+		n = bw_obu(&w, 3, show_buf + 2, sizeof(show_buf) - 2);
+		if (n < 0 || submit(d, c, show_buf, (size_t)(2 + n), cookie) < 0)
+			return -1;
+	}
+
+	end = now_ms() + HEADER_WAIT_MS;
+	while (!c->capturing && !c->failed) {
+		bool busy = false;
+
+		if (now_ms() >= end) {
+			dbg("the decoder did not find the AV1 headers in time");
+			c->failed = true;
+			return -1;
+		}
+		if (pump(d, c, 50, true) < 0)
+			usleep(1000);
+		for (k = 0; k < c->nout; k++)
+			busy |= c->out_busy[k];
+		if (!c->capturing && !busy) {
+			dbg("no AV1 headers in the first picture");
+			return -1;
+		}
+	}
+	if (c->failed)
+		return -1;
+	take_frames(d, c, ci);
+	return 0;
+fail:
+	free(out);
+	return -1;
+}
+
+static int av1_flush_held(struct driver *d, struct context *c, int ci, uint8_t refresh_flags,
+			  bool is_replay)
+{
+	uint64_t cookie = is_replay ? 0 : c->av1_held_cookie;
+
+	return av1_submit_pic(d, c, ci, &c->av1_held_pic, c->av1_held_tiles, c->av1_held_ntiles,
+			      c->av1_held_data, c->av1_held_len, cookie, refresh_flags, is_replay);
+}
+
+static void av1_param(struct context *c, const struct buffer *b)
+{
+	size_t len = (size_t)b->size * b->count;
+
+	switch (b->type) {
+	case VAPictureParameterBufferType:
+		if (len < sizeof(c->av1_pic))
+			break;
+		memcpy(&c->av1_pic, b->data, sizeof(c->av1_pic));
+		c->av1_pic_ok = true;
+		break;
+	case VASliceParameterBufferType: {
+		unsigned int i;
+
+		if (b->size < sizeof(VASliceParameterBufferAV1))
+			break;
+		for (i = 0; i < b->count; i++) {
+			const VASliceParameterBufferAV1 *sp =
+				(const void *)((const uint8_t *)b->data + (size_t)i * b->size);
+
+			if (sp->slice_data_flag != VA_SLICE_DATA_FLAG_ALL) {
+				dbg("an av1 tile in pieces");
+				c->av1_refused = true;
+				break;
+			}
+			if (c->n_av1_tiles < N_SLICE) {
+				c->av1_tiles[c->n_av1_tiles++] = *sp;
+			} else {
+				dbg("more than %d av1 tiles in a picture", N_SLICE);
+				c->av1_refused = true;
+				break;
+			}
+		}
+		break;
+	}
+	default:
+		break;
+	}
+}
+
+static bool av1_pic_supported(const struct context *c)
+{
+	const VADecPictureParameterBufferAV1 *p = &c->av1_pic;
+
+	if (c->av1_refused || !c->av1_pic_ok || !c->n_av1_tiles || !c->au_len)
+		return false;
+	if (p->profile != 0 || p->bit_depth_idx != 0 ||
+	    p->seq_info_fields.fields.mono_chrome ||
+	    !p->seq_info_fields.fields.subsampling_x ||
+	    !p->seq_info_fields.fields.subsampling_y ||
+	    p->pic_info_fields.bits.large_scale_tile ||
+	    p->film_grain_info.film_grain_info_fields.bits.apply_grain) {
+		dbg("an AV1 picture this driver does not take (profile/depth/LST/grain)");
+		return false;
+	}
+	return true;
+}
+
 /* VA-API: what there is */
 
 static VAStatus va_QueryConfigProfiles(VADriverContextP ctx, VAProfile *list, int *num)
@@ -1528,7 +2534,8 @@ static VAStatus va_QueryConfigProfiles(VADriverContextP ctx, VAProfile *list, in
 	list[2] = VAProfileH264Main;
 	list[3] = VAProfileH264High;
 	list[4] = VAProfileHEVCMain;
-	*num = 5;
+	list[5] = VAProfileAV1Profile0;
+	*num = 6;
 	return VA_STATUS_SUCCESS;
 }
 
@@ -1891,7 +2898,10 @@ static VAStatus va_CreateContext(VADriverContextP ctx, VAConfigID config, int wi
 		c->used = true;
 		c->gen = ++d->gen;
 		*id = ID_CONTEXT + i;
-		dbg("context %d: %s %dx%d", i, is_h264(c->profile) ? "H.264" : is_hevc(c->profile) ? "HEVC" : "VP9", width, height);
+		dbg("context %d: %s %dx%d", i,
+		    is_h264(c->profile) ? "H.264" :
+		    is_hevc(c->profile) ? "HEVC" :
+		    is_av1(c->profile)  ? "AV1" : "VP9", width, height);
 		break;
 	}
 	pthread_mutex_unlock(&d->lock);
@@ -2057,6 +3067,9 @@ static VAStatus va_BeginPicture(VADriverContextP ctx, VAContextID context, VASur
 		c->h264_pic_ok = c->h264_slice_ok = c->h264_ref_set = c->h264_refused = false;
 		c->hevc_pic_ok = c->hevc_slice_ok = c->hevc_refused = false;
 		c->n_hevc_sp = 0;
+		c->av1_pic_ok = c->av1_refused = false;
+		c->n_av1_tiles = 0;
+		c->av1_tiles_bound = 0;
 	}
 	pthread_mutex_unlock(&d->lock);
 	return st;
@@ -2089,6 +3102,10 @@ static VAStatus va_RenderPicture(VADriverContextP ctx, VAContextID context, VABu
 			hevc_param(c, b);
 			continue;
 		}
+		if (is_av1(c->profile) && b->type != VASliceDataBufferType) {
+			av1_param(c, b);
+			continue;
+		}
 		/* The decoder reads the stream itself: only the bytes of the picture matter */
 		if (b->type != VASliceDataBufferType)
 			continue;
@@ -2103,6 +3120,13 @@ static VAStatus va_RenderPicture(VADriverContextP ctx, VAContextID context, VABu
 			}
 			c->au = au;
 			c->au_cap = cap;
+		}
+		if (is_av1(c->profile)) {
+			int k;
+
+			for (k = c->av1_tiles_bound; k < c->n_av1_tiles; k++)
+				c->av1_tiles[k].slice_data_offset += (uint32_t)c->au_len;
+			c->av1_tiles_bound = c->n_av1_tiles;
 		}
 		if (is_hevc(c->profile) && c->n_hevc_sp > 0) {
 			int k;
@@ -2156,6 +3180,74 @@ static VAStatus va_EndPicture(VADriverContextP ctx, VAContextID context)
 	c->target = -1;
 	if (c->failed)
 		goto out;
+	if (is_av1(c->profile)) {
+		bool immediate;
+
+		if (!av1_pic_supported(c)) {
+			s->state = S_FAILED;
+			goto out;
+		}
+		if (c->av1_held) {
+			uint8_t rf = 0;
+
+			for (k = 0; k < 8; k++)
+				if (c->av1_pic.ref_frame_map[k] == c->av1_held_pic.current_frame)
+					rf |= (uint8_t)(1u << k);
+			if (!c->av1_held_pic.pic_info_fields.bits.show_frame && !rf)
+				rf = 1;
+			if (!c->av1_early_flushed || rf) {
+				if (av1_flush_held(d, c, ci, rf, c->av1_early_flushed) < 0) {
+					c->av1_held = false;
+					c->av1_early_flushed = false;
+					s->state = S_FAILED;
+					goto out;
+				}
+			}
+			c->av1_held = false;
+			c->av1_early_flushed = false;
+		}
+		cookie = ++c->seq;
+		s->state = S_PENDING;
+		s->cookie = cookie;
+		pending = count_pending(d, c, ci);
+		while (c->capturing && c->queued < pending && !add_cap(c))
+			;
+		immediate = (c->av1_pic.pic_info_fields.bits.frame_type == 0 &&
+			     c->av1_pic.pic_info_fields.bits.show_frame) ||
+			    c->av1_pic.pic_info_fields.bits.frame_type == 3;
+		if (immediate) {
+			if (av1_submit_pic(d, c, ci, &c->av1_pic, c->av1_tiles, c->n_av1_tiles,
+					   c->au, c->au_len, cookie, 0xff, false) < 0) {
+				s->state = S_FAILED;
+				goto out;
+			}
+		} else {
+			if (c->au_len > c->av1_held_cap) {
+				size_t cap = c->au_len * 2;
+				uint8_t *buf = realloc(c->av1_held_data, cap);
+
+				if (!buf) {
+					s->state = S_FAILED;
+					st = VA_STATUS_ERROR_ALLOCATION_FAILED;
+					goto out;
+				}
+				c->av1_held_data = buf;
+				c->av1_held_cap = cap;
+			}
+			memcpy(c->av1_held_data, c->au, c->au_len);
+			c->av1_held_len = c->au_len;
+			c->av1_held_pic = c->av1_pic;
+			memcpy(c->av1_held_tiles, c->av1_tiles,
+			       (size_t)c->n_av1_tiles * sizeof(c->av1_tiles[0]));
+			c->av1_held_ntiles = c->n_av1_tiles;
+			c->av1_held_surf = (int)(s - d->surfaces);
+			c->av1_held_cookie = cookie;
+			c->av1_held = true;
+			c->av1_early_flushed = false;
+		}
+		st = VA_STATUS_SUCCESS;
+		goto out;
+	}
 	if (is_h264(c->profile)) {
 		/* Every H.264 picture is shown; refresh only matters to VP9 */
 		memset(&h, 0, sizeof(h));
@@ -2465,7 +3557,7 @@ static VAStatus driver_init(VADriverContextP ctx)
 
 	ctx->version_major = VA_MAJOR_VERSION;
 	ctx->version_minor = VA_MINOR_VERSION;
-	ctx->max_profiles = 5;
+	ctx->max_profiles = 6;
 	ctx->max_entrypoints = 1;
 	ctx->max_attributes = 8;
 	ctx->max_image_formats = 1;
