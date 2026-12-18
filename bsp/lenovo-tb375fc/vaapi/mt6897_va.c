@@ -827,7 +827,7 @@ static VAStatus surface_wait(struct driver *d, struct surface *s, uint64_t timeo
 			if (s->state != S_PENDING)
 				break;
 			if (timeout_ms >= 200 && c->capturing && !c->draining && !c->drained &&
-			    (is_h264(c->profile) || is_hevc(c->profile) || is_av1(c->profile)) &&
+			    (is_h264(c->profile) || is_hevc(c->profile)) &&
 			    out_all_idle(c) && now - last_activity >= DRAIN_IDLE_MS) {
 				start_drain(d, c, c - d->contexts);
 				last_activity = now;
@@ -2023,14 +2023,14 @@ static int av1_write_frame_hdr(const struct context *c, const VADecPictureParame
 			bw_bits(&w, p->interp_filter, 2);
 		}
 		bw_bits(&w, p->pic_info_fields.bits.is_motion_mode_switchable, 1);
-		if (!err_res)
+		if (!err_res && p->seq_info_fields.fields.enable_order_hint)
 			bw_bits(&w, p->pic_info_fields.bits.use_ref_frame_mvs, 1);
 	}
 	if (!p->pic_info_fields.bits.disable_cdf_update)
 		bw_bits(&w, p->pic_info_fields.bits.disable_frame_end_update_cdf, 1);
 
 	/* tile_info */
-	mi_cols = 2 * (int)((upscaled_w + 7) >> 3);
+	mi_cols = 2 * (int)((fw + 7) >> 3);
 	mi_rows = 2 * (int)((fh + 7) >> 3);
 	sb_cols = use_128 ? ((mi_cols + 31) >> 5) : ((mi_cols + 15) >> 4);
 	sb_rows = use_128 ? ((mi_rows + 31) >> 5) : ((mi_rows + 15) >> 4);
@@ -2512,6 +2512,8 @@ static bool av1_pic_supported(const struct context *c)
 
 	if (c->av1_refused || !c->av1_pic_ok || !c->n_av1_tiles || !c->au_len)
 		return false;
+	if (((p->frame_width_minus1 + 1) & 63) != 0)
+		return false;
 	if (p->profile != 0 || p->bit_depth_idx != 0 ||
 	    p->seq_info_fields.fields.mono_chrome ||
 	    !p->seq_info_fields.fields.subsampling_x ||
@@ -2881,6 +2883,11 @@ static VAStatus va_CreateContext(VADriverContextP ctx, VAConfigID config, int wi
 	if (!cfg) {
 		pthread_mutex_unlock(&d->lock);
 		return VA_STATUS_ERROR_INVALID_CONFIG;
+	}
+	if (is_av1(cfg->profile) && (width & 63)) {
+		pthread_mutex_unlock(&d->lock);
+		dbg("AV1 width %d is not a multiple of 64: refusing for software fallback", width);
+		return VA_STATUS_ERROR_RESOLUTION_NOT_SUPPORTED;
 	}
 	for (i = 0; i < N_CONTEXT; i++) {
 		struct context *c = &d->contexts[i];
