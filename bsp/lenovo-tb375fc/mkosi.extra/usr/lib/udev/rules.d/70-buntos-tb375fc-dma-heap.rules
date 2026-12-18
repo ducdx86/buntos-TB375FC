@@ -3,4 +3,4 @@
 #
 # libcamera의 소프트 ISP가 사용자로 돌 때도(PipeWire, 응용 프로그램) 출력 버퍼를 받게 시스템 dma-buf heap을 video
 # 그룹에 연다. 카메라 노드(/dev/video*, /dev/media*, /dev/v4l-subdev*)도 video 그룹이다. 기본은 root만 연다
-SUBSYSTEM=="dma_heap", KERNEL=="system", GROUP="video", MODE="0660"
+SUBSYSTEM=="dma_heap", KERNEL=="system", GROUP="video", MODE="0660", TAG+="uaccess"

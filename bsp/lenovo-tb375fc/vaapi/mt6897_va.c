@@ -1843,7 +1843,7 @@ static uint32_t av1_encode_subexp_ref(int32_t val, int32_t low, int32_t high, in
 		ru = mx - 1;
 	if ((ru << 1) <= mx)
 		return av1_recenter(ru, x);
-	return (uint32_t)(mx - 1) - av1_recenter(mx - 1 - ru, mx - 1 - x);
+	return av1_recenter(mx - 1 - ru, mx - 1 - x);
 }
 
 static void av1_write_delta_q(struct bitw *w, int8_t dq)
@@ -1857,7 +1857,7 @@ static void av1_write_gm_param(struct bitw *w, const struct context *c,
 			       const VADecPictureParameterBufferAV1 *p,
 			       int type, int ref, int idx)
 {
-	uint32_t abs_bits = 12, prec_bits = 12, round, prec_diff, sub, n_syms;
+	uint32_t abs_bits = 12, prec_bits = 15, round, prec_diff, sub, n_syms;
 	int32_t mx, prev, r, val, code;
 
 	if (idx < 2) {
@@ -1953,7 +1953,7 @@ static void av1_write_frame_size(struct bitw *w, const VADecPictureParameterBuff
 static int av1_write_frame_hdr(const struct context *c, const VADecPictureParameterBufferAV1 *p,
 			       uint8_t refresh_flags, bool force_unshown, uint8_t *out, size_t cap)
 {
-	static const uint8_t lr_to_bs[4] = { 0, 3, 1, 2 };
+	static const uint8_t lr_to_bs[4] = { 0, 2, 3, 1 };
 	static const int seg_bits[8] = { 8, 6, 6, 6, 6, 3, 0, 0 };
 	static const bool seg_signed[8] = { true, true, true, true, true, false, false, false };
 	struct bitw w = { 0 };
@@ -2371,7 +2371,8 @@ static void av1_update_refs(struct context *c, const VADecPictureParameterBuffer
 		c->av1_ref_order_hint[k] = p->order_hint;
 		for (i = 0; i < 7; i++) {
 			if (p->pic_info_fields.bits.frame_type == 0 ||
-			    p->pic_info_fields.bits.frame_type == 2) {
+			    p->pic_info_fields.bits.frame_type == 2 ||
+			    p->wm[i].wmtype == VAAV1TransformationIdentity) {
 				for (j = 0; j < 6; j++)
 					c->av1_ref_gm[k][i][j] = (j % 3 == 2) ? (1 << 16) : 0;
 			} else {
