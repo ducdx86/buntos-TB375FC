@@ -1,0 +1,15 @@
+[_presets_]
+version=0.10
+element-name=GstVP8Enc
+
+[Profile Realtime]
+deadline=1
+cpu-used=6
+threads=8
+lag-in-frames=0
+end-usage=2
+cq-level=18
+target-bitrate=8000000
+min-quantizer=4
+max-quantizer=30
+keyframe-max-dist=60
