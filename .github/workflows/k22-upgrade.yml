@@ -1,0 +1,158 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Build k22-upgrade bundle (kernel 7.2.12-tb375fc-k22 + locked-bootloader boot_b-k22-64M.img
+# + all out-of-tree modules + VA-API 4-codec + Mesa Google Maps fix + opt-in FP/GPS/NPU).
+name: TB375FC k22-upgrade (arm64)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: k22-upgrade-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  kernel-k22:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install kernel build tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q flex bison bc libssl-dev libelf-dev dwarves cpio kmod lz4 \
+            device-tree-compiler zstd build-essential libdw-dev debhelper dpkg-dev fakeroot rsync \
+            busybox-static file mkbootimg python3 git curl
+          sudo python3 - <<'PY'
+          import pathlib
+          for c in [pathlib.Path("/usr/lib/python3/dist-packages/mkbootimg.py"), pathlib.Path("/usr/bin/mkbootimg")]:
+              if c.exists():
+                  txt = c.read_text()
+                  if "from gki.generate_gki_certificate import generate_gki_certificate" in txt:
+                      txt = txt.replace(
+                          "from gki.generate_gki_certificate import generate_gki_certificate",
+                          "try:\n    from gki.generate_gki_certificate import generate_gki_certificate\nexcept ImportError:\n    generate_gki_certificate = None"
+                      )
+                      c.write_text(txt)
+                  break
+          PY
+          mkbootimg --help >/dev/null
+      - name: Build kernel k22, boot_b-k22-64M.img, and all .ko modules
+        run: |
+          chmod +x tools/debian/k22/kernel-k22.sh
+          tools/debian/k22/kernel-k22.sh out-kernel ../k22-work 2>&1 | tee kernel-k22.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: k22-kernel-out
+          path: |
+            out-kernel/**
+            kernel-k22.log
+          retention-days: 14
+
+  userspace-k22:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    container: debian:trixie
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Debian 13 build tools
+        run: |
+          apt-get update -q
+          apt-get install -y -q --no-install-recommends build-essential pkg-config libva-dev libpam0g-dev \
+            git ca-certificates binutils
+      - name: Build VA-API 4-codec, fppass, and pam_tb375fc_fp.so
+        run: |
+          mkdir -p out-user
+          git clone --no-checkout https://github.com/blackmallangcow/buntos-TB375FC.git /tmp/up
+          git -C /tmp/up checkout -q "9fc7615a3ec410b14a6403890e67a02baebd6ac0"
+          git clone --depth 1 https://github.com/raykennedy777/buntos_tablet.git /tmp/ray
+          git -C /tmp/ray fetch --depth 50 origin "f21c04769293682e4ef8368485b2d97fbfa7bb43" || true
+          git -C /tmp/ray checkout -q "f21c04769293682e4ef8368485b2d97fbfa7bb43" || true
+          git -C /tmp/up fetch /tmp/ray/source-backup/source-branches.bundle 'refs/heads/*:refs/heads/ours/*'
+          git -C /tmp/up checkout -B up105b ours/up105b
+          make -C /tmp/up/bsp/lenovo-tb375fc/vaapi mt6897_vdec_drv_video.so
+          nm -D /tmp/up/bsp/lenovo-tb375fc/vaapi/mt6897_vdec_drv_video.so | grep -q "__vaDriverInit_1_"
+          cp /tmp/up/bsp/lenovo-tb375fc/vaapi/mt6897_vdec_drv_video.so out-user/
+          gcc -O2 -Wall -Wextra -Werror -fstack-protector-strong -D_FORTIFY_SOURCE=2 \
+            -o out-user/fppass /tmp/ray/fingerprint/host/fppass.c -lpam
+          gcc -O2 -Wall -Wextra -Werror -fPIC -shared \
+            -o out-user/pam_tb375fc_fp.so tools/debian/k22/pam_tb375fc_fp.c -lpam
+          (cd out-user && sha256sum * > SHA256SUMS.user && cat SHA256SUMS.user)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: k22-userspace-out
+          path: out-user/**
+          retention-days: 14
+
+  mesa-k22:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    container: debian:trixie
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build mesa-tb375fc (~tb375fc2) with Google Maps stencil fix
+        run: |
+          chmod +x tools/debian/k22/mesa-panfrost-k22.sh
+          tools/debian/k22/mesa-panfrost-k22.sh out-mesa tools/debian/k22/panfrost-invalidate-keeps-stencil.patch
+      - uses: actions/upload-artifact@v4
+        with:
+          name: k22-mesa-out
+          path: out-mesa/**
+          retention-days: 14
+
+  package-k22:
+    needs: [kernel-k22, userspace-k22, mesa-k22]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: k22-kernel-out
+          path: in-kernel
+      - uses: actions/download-artifact@v4
+        with:
+          name: k22-userspace-out
+          path: in-user
+      - uses: actions/download-artifact@v4
+        with:
+          name: k22-mesa-out
+          path: in-mesa
+      - name: Assemble k22-upgrade-bundle
+        run: |
+          mkdir -p bundle pkg/debs pkg/userspace
+          cp in-kernel/kernel-release.txt pkg/
+          cp in-kernel/config-* pkg/
+          cp in-kernel/intree-modules.txt pkg/
+          cp in-kernel/*.deb pkg/debs/
+          cp in-mesa/*.deb pkg/debs/
+          cp -a in-kernel/modules pkg/
+          cp -a in-kernel/stage pkg/
+          cp -a in-user/* pkg/userspace/
+          cp tools/debian/k22/install-k22.sh \
+             tools/debian/k22/install-fingerprint.sh \
+             tools/debian/k22/install-gps.sh \
+             tools/debian/k22/install-npu.sh pkg/
+          chmod 755 pkg/install-*.sh
+          (cd pkg && find debs userspace modules stage install-*.sh kernel-release.txt -type f | sort | xargs sha256sum > SHA256SUMS.inner)
+          tar -C pkg -czf bundle/k22-upgrade.tgz .
+          cp in-kernel/boot_b-k22-64M.img in-kernel/boot_b-k22.img in-kernel/test.dtb \
+             in-kernel/mt6897-lenovo-tb375fc.dtb in-kernel/modinfo.txt \
+             in-kernel/kernel-release.txt in-kernel/config-check.txt in-kernel/intree-modules.txt bundle/
+          test "$(stat -c %s bundle/boot_b-k22-64M.img)" -eq 67108864
+          (cd bundle && sha256sum k22-upgrade.tgz boot_b-k22-64M.img boot_b-k22.img test.dtb mt6897-lenovo-tb375fc.dtb modinfo.txt kernel-release.txt > SHA256SUMS.txt && cat SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: k22-upgrade-bundle
+          path: bundle/**
+          retention-days: 30

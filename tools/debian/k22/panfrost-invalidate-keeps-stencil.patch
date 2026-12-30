@@ -1,0 +1,18 @@
+diff --git a/src/gallium/drivers/panfrost/pan_resource.c b/src/gallium/drivers/panfrost/pan_resource.c
+--- a/src/gallium/drivers/panfrost/pan_resource.c
++++ b/src/gallium/drivers/panfrost/pan_resource.c
+@@ -2452,7 +2452,13 @@ panfrost_invalidate_resource(struct pipe_context *pctx,
+       return;
+    }
+ 
+-   rsrc->constant_stencil = true;
++   /* The contents are undefined from now on, but a batch that is not submitted
++    * yet can still need the stencil of an earlier batch. With constant_stencil
++    * set, panfrost_batch_submit() would clear the stencil of that batch in
++    * place of a preload, and its stencil tests would fail.
++    */
++   if (!panfrost_any_batch_reads_rsrc(ctx, rsrc))
++      rsrc->constant_stencil = true;
+ 
+    /* Handle the glInvalidateFramebuffer case */
+    if (batch->key.zsbuf.texture == prsrc)
