@@ -4,6 +4,11 @@
 name: TB375FC k22-upgrade (arm64)
 
 on:
+  push:
+    branches: [debian-kde]
+    paths:
+      - 'tools/debian/k22/**'
+      - '.github/workflows/k22-upgrade.yml'
   workflow_dispatch:
 
 permissions:
