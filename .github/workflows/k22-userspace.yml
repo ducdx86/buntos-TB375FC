@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Build k22-userspace-out (VA-API 4-codec with sanitized Linux 7.2.12 UAPI headers + fppass + pam_tb375fc_fp.so).
+name: TB375FC k22 userspace only (arm64)
+
+on:
+  push:
+    branches: [debian-kde]
+    paths:
+      - '.github/workflows/k22-userspace.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  userspace-k22:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    container: debian:trixie
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Debian 13 build tools
+        run: |
+          apt-get update -q
+          apt-get install -y -q --no-install-recommends build-essential pkg-config libva-dev libpam0g-dev \
+            git ca-certificates binutils curl xz-utils rsync
+      - name: Build VA-API 4-codec (sanitized Linux 7.2.12 headers), fppass, and pam_tb375fc_fp.so
+        run: |
+          mkdir -p out-user /tmp/linux-7.2.12 /tmp/uapi
+          curl -fsSL -o /tmp/linux-7.2.12.tar.xz "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.2.12.tar.xz"
+          tar -xf /tmp/linux-7.2.12.tar.xz -C /tmp/linux-7.2.12 --strip-components=1
+          make -C /tmp/linux-7.2.12 ARCH=arm64 INSTALL_HDR_PATH=/tmp/uapi headers_install >/dev/null
+          rm -rf /tmp/linux-7.2.12 /tmp/linux-7.2.12.tar.xz
+          git clone --no-checkout https://github.com/blackmallangcow/buntos-TB375FC.git /tmp/up
+          git -C /tmp/up checkout -q "9fc7615a3ec410b14a6403890e67a02baebd6ac0"
+          git clone --depth 1 https://github.com/raykennedy777/buntos_tablet.git /tmp/ray
+          git -C /tmp/ray fetch --depth 50 origin "f21c04769293682e4ef8368485b2d97fbfa7bb43" || true
+          git -C /tmp/ray checkout -q "f21c04769293682e4ef8368485b2d97fbfa7bb43" || true
+          git -C /tmp/up fetch /tmp/ray/source-backup/source-branches.bundle 'refs/heads/*:refs/heads/ours/*'
+          git -C /tmp/up checkout -B up105b ours/up105b
+          make -C /tmp/up/bsp/lenovo-tb375fc/vaapi CFLAGS="-O2 -g -I/tmp/uapi/include" mt6897_vdec_drv_video.so
+          nm -D /tmp/up/bsp/lenovo-tb375fc/vaapi/mt6897_vdec_drv_video.so | grep -q "__vaDriverInit_1_"
+          cp /tmp/up/bsp/lenovo-tb375fc/vaapi/mt6897_vdec_drv_video.so out-user/
+          gcc -O2 -Wall -Wextra -Werror -fstack-protector-strong -D_FORTIFY_SOURCE=2 \
+            -o out-user/fppass /tmp/ray/fingerprint/host/fppass.c -lpam
+          gcc -O2 -Wall -Wextra -Werror -fPIC -shared \
+            -o out-user/pam_tb375fc_fp.so tools/debian/k22/pam_tb375fc_fp.c -lpam
+          (cd out-user && sha256sum * > SHA256SUMS.user && cat SHA256SUMS.user)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: k22-userspace-out
+          path: out-user/**
+          retention-days: 14
